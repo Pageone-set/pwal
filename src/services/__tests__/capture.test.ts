@@ -145,6 +145,33 @@ const CASES: {
     amount: 2_000,
     category: 'cat_inc_refund',
   },
+  // Real notification texts seen on the phone (account number masked).
+  {
+    name: "real: Livin' money in",
+    raw: notif(
+      'MANDIRI',
+      'Ini Dia Transaksimu',
+      "Dana Rp 50.000,00 masuk ke rek. ****1234. Login ke Livin' by Mandiri untuk cek Mutasi Transaksi.",
+    ),
+    type: 'INCOME',
+    amount: 50_000,
+  },
+  {
+    name: 'real: SeaBank realtime transfer out',
+    raw: notif(
+      'SEABANK',
+      'Realtime Transfer',
+      'Kamu baru melakukan transfer real-time senilai Rp50.000 pada 18 Dec 2026 20:38. Jika kamu tidak melakukan ini, segera hubungi 1500130.',
+    ),
+    type: 'EXPENSE',
+    amount: 50_000,
+  },
+  {
+    name: 'SeaBank realtime transfer in',
+    raw: notif('SEABANK', 'Realtime Transfer', 'Kamu menerima transfer real-time senilai Rp25.000'),
+    type: 'INCOME',
+    amount: 25_000,
+  },
   {
     name: 'email: SeaBank incoming from DANA',
     raw: {
@@ -172,6 +199,15 @@ describe('parseCapture', () => {
     if (c.category !== undefined) expect(p.categoryHint).toBe(c.category);
     expect(p.confidence).toBeGreaterThan(0.3);
     expect(p.confidence).toBeLessThanOrEqual(1);
+  });
+
+  it('stages an amount with an unknown direction at low confidence instead of dropping it', () => {
+    const p = parseCapture(
+      notif('DANA', 'Info Transaksi', 'Transaksi Rp12.000 tercatat di akunmu'),
+    );
+    expect(p?.type).toBe('EXPENSE');
+    expect(p?.amount).toBe(12_000);
+    expect(p?.confidence).toBe(0.3);
   });
 
   it.each([

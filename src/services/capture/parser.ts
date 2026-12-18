@@ -81,6 +81,14 @@ const FAILED_RE = /\b(gagal|dibatalkan|ditolak|tidak berhasil|pending)\b/i;
 
 const IN_RE =
   /\b(dana masuk|uang masuk|saldo masuk|transfer masuk|menerima|diterima|terima(?:\s+transfer)?|kredit|credit|top ?up berhasil|isi saldo berhasil|refund|pengembalian dana|cashback)\b/i;
+/** "Dana Rp 50.000,00 masuk ke rek." (Livin'): the amount sits between the noun and "masuk". */
+const IN_LOOSE_RE =
+  /\b(?:dana|uang|saldo|transfer|kiriman)\b[^!?]{0,40}?\bmasuk\b|\bmasuk ke (?:rek|rekening)\b/i;
+/** "Kamu baru melakukan transfer real-time senilai Rp50.000" (SeaBank). */
+const OUT_VERB_RE =
+  /\b(?:melakukan|berhasil melakukan)\s+(?:transfer|pembayaran|pembelian|penarikan|top ?up)\b/i;
+/** Transfer kinds without a direction word; outgoing unless the text also says money came in. */
+const OUT_GENERIC_RE = /\btransfer\s+(?:real-?time|bi-?fast|online|antar ?bank|ke rekening)\b/i;
 const OUT_RE =
   /\b(pembayaran|bayar|membayar|transfer ke|transfer keluar|kirim(?: uang)?|mengirim|debit|tarik tunai|penarikan|pembelian|qris|top ?up (?:ke|shopeepay|dana|gopay|ovo)|isi saldo (?:ke|shopeepay|dana))\b/i;
 
@@ -164,16 +172,22 @@ export function parseCapture(raw: RawCapture): ParsedCapture | null {
   const main = amounts.find((a) => !(fee && a.value === fee && amounts.length > 1));
   if (!main) return null;
 
-  const isIn = IN_RE.test(text);
+  const isIn = IN_RE.test(text) || IN_LOOSE_RE.test(text);
   // "Transfer Rp350.000 ke BUDI": amount between the verb and "ke".
   const isOut =
-    OUT_RE.test(text) || /\b(transfer|kirim)\b(?!\s+masuk)[^\n]{0,40}?\bke\b/i.test(text);
-  if (!isIn && !isOut) return null;
+    OUT_RE.test(text) ||
+    OUT_VERB_RE.test(text) ||
+    (!isIn && OUT_GENERIC_RE.test(text)) ||
+    /\b(transfer|kirim)\b(?!\s+masuk)[^\n]{0,40}?\bke\b/i.test(text);
+  // Amount from an allowed bank/e-wallet but no recognisable direction: never drop it silently.
+  // Stage it as a low-confidence expense; the inbox shows the raw text and "Ubah" fixes the type.
+  const unknownDirection = !isIn && !isOut;
 
   // Wallet top-up seen from the wallet itself ("Top up Rp50.000 berhasil") is money IN.
   const topUp = /\b(top ?up|isi saldo)\b/i.test(text);
   let direction: 'IN' | 'OUT';
-  if (isIn && !isOut) direction = 'IN';
+  if (unknownDirection) direction = 'OUT';
+  else if (isIn && !isOut) direction = 'IN';
   else if (isOut && !isIn) direction = 'OUT';
   else
     direction =
@@ -192,7 +206,9 @@ export function parseCapture(raw: RawCapture): ParsedCapture | null {
   let fromProvider: ProviderKey | null = null;
   let toProvider: ProviderKey | null = null;
 
-  if (others.length > 0) {
+  if (unknownDirection) {
+    type = 'EXPENSE';
+  } else if (others.length > 0) {
     type = 'TRANSFER';
     const other = others[0] ?? null;
     if (direction === 'OUT') {
@@ -219,6 +235,7 @@ export function parseCapture(raw: RawCapture): ParsedCapture | null {
 
   const merchant = type === 'TRANSFER' ? null : merchantOf(text, direction);
   if (merchant) confidence += 0.05;
+  if (unknownDirection) confidence = 0.3;
 
   return {
     type,
