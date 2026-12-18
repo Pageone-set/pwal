@@ -90,6 +90,10 @@ dikompilasi adalah modul Kotlin `modules/pwal-notifications` dan `modules/pwal-c
    untuk aplikasi itu. Izinkan, lalu kembali dan tekan **Instal**.
 3. Kalau Play Protect memperingatkan "aplikasi tidak dikenal", pilih **Detail lainnya → Tetap instal**.
    Ini wajar untuk app pribadi yang tidak lewat Play Store.
+   Kalau yang muncul **"Aplikasi diblokir untuk melindungi perangkat Anda"** (tanpa tombol Tetap instal):
+   itu perlindungan penipuan Play Protect untuk APK yang meminta akses notifikasi. Matikan sementara
+   **Play Store → foto profil → Play Protect → ⚙ → Pindai aplikasi dengan Play Protect**, pasang APK,
+   lalu nyalakan lagi. Alternatif tanpa mematikan: `adb install` dari laptop lewat USB debugging.
 4. Update berikutnya: pasang APK baru di atas yang lama. Data tetap ada, **asal kuncinya sama**.
 
 ## 5. Setelan pertama di dalam app
@@ -162,6 +166,7 @@ Kalau keystore ganti (misalnya dari debug ke release), tambahkan OAuth client An
 | "Akses Google Drive ditolak" | Drive API belum di-enable, atau scope `drive.appdata` belum ditambahkan. |
 | Login Google minta ulang tiap minggu | Consent screen masih "Testing". Ubah ke **In production**. |
 | Scan struk selalu "teks belum terbaca" | Model ML Kit belum siap atau bermasalah di New Architecture. Laporkan log-nya. |
+| "Aplikasi diblokir untuk melindungi perangkat Anda" | Play Protect memblokir APK luar yang meminta akses notifikasi. Lihat langkah 4.3. |
 | Pengingat tidak muncul | Izin notifikasi ditolak, atau baterai "dioptimalkan" untuk pwal. Setel ke **Tidak dibatasi**. |
 
 ## 9. Alternatif: build di laptop sendiri (untuk debugging)
