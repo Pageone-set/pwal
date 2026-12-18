@@ -1,0 +1,18 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!--
+      Reads notifications ONLY from the package allowlist that the app stores at startup
+      (src/services/capture/providers.ts). Everything else is dropped in onNotificationPosted
+      without being read or stored. The user enables this in Android settings.
+    -->
+    <service
+      android:name="expo.modules.pwalnotifications.CaptureListenerService"
+      android:label="pwal"
+      android:exported="true"
+      android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+      <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService" />
+      </intent-filter>
+    </service>
+  </application>
+</manifest>

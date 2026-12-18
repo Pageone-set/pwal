@@ -1,0 +1,288 @@
+import { useRouter } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useState } from 'react';
+import { FlatList, LayoutAnimation, RefreshControl, View } from 'react-native';
+
+import {
+  AmountText,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  IconTile,
+  Pressable,
+  Screen,
+  SkeletonList,
+  Text,
+  useToast,
+} from '@/components';
+import {
+  approveAllConfident,
+  approvePending,
+  ignorePending,
+  reopenPending,
+  TxError,
+  type PendingView,
+} from '@/db/repositories';
+import { haptic } from '@/features/shared/haptics';
+import { useInbox } from '@/features/shared/data';
+import { useSettings } from '@/features/shared/useSettings';
+import { formatDayLabel, formatTime } from '@/lib/dates';
+import { getGasConfig, syncGasInbox } from '@/services/gas/client';
+import { syncNotificationCaptures } from '@/services/notifications/listener';
+
+const SOURCE: Record<PendingView['source'], string> = {
+  NOTIF_LISTENER: 'Notifikasi',
+  GMAIL_GAS: 'Email',
+};
+
+/** Items at or above this are "Yakin" and can be approved in bulk. */
+export const CONFIDENT = 0.8;
+
+const isReady = (p: PendingView) => !!p.account_id && (p.type !== 'TRANSFER' || !!p.to_account_id);
+
+/**
+ * Staging inbox: captures never touch balances until approved. Fed by the notification
+ * listener and the email bridge; "Ubah" opens the form to correct before approving.
+ */
+export function InboxScreen() {
+  const db = useSQLiteContext();
+  const router = useRouter();
+  const toast = useToast();
+  const settings = useSettings();
+  const { hideAmounts } = settings;
+  const q = useInbox();
+  const [refreshing, setRefreshing] = useState(false);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const now = Date.now();
+
+  const items = q.data ?? [];
+  const bulk = items.filter(
+    (p) => p.status === 'PENDING' && p.confidence_score >= CONFIDENT && isReady(p),
+  );
+
+  const collapse = () =>
+    LayoutAnimation.configureNext(
+      LayoutAnimation.create(
+        180,
+        LayoutAnimation.Types.easeInEaseOut,
+        LayoutAnimation.Properties.opacity,
+      ),
+    );
+
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await syncNotificationCaptures(db);
+      const cfg = await getGasConfig();
+      if (cfg) await syncGasInbox(db, cfg, Number(settings.raw.last_gas_sync_at) || undefined);
+    } catch (e) {
+      toast({
+        message: e instanceof Error ? e.message : 'Gagal mengambil data baru.',
+        tone: 'error',
+      });
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const approve = async (p: PendingView) => {
+    try {
+      collapse();
+      await approvePending(db, p.id);
+      haptic.success();
+      toast({ message: 'Disetujui dan masuk ke saldo.', tone: 'success' });
+    } catch (e) {
+      haptic.warning();
+      toast({ message: e instanceof TxError ? e.message : 'Gagal menyetujui.', tone: 'error' });
+    }
+  };
+
+  const approveAll = async () => {
+    collapse();
+    const n = await approveAllConfident(db, CONFIDENT);
+    haptic.success();
+    toast({ message: `${n} transaksi disetujui.`, tone: 'success' });
+  };
+
+  const ignore = async (p: PendingView) => {
+    collapse();
+    await ignorePending(db, p.id);
+    haptic.select();
+    toast({
+      message: 'Diabaikan.',
+      tone: 'neutral',
+      actionLabel: 'Urungkan',
+      onAction: () => void reopenPending(db, p.id),
+    });
+  };
+
+  return (
+    <Screen>
+      <FlatList
+        data={items}
+        keyExtractor={(p) => p.id}
+        contentContainerClassName="px-[18px] pb-32 gap-3"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
+        ListHeaderComponent={
+          <View className="pb-2 pt-3">
+            <Text variant="title" accessibilityRole="header">
+              Inbox
+            </Text>
+            <Text variant="caption" className="mt-1 text-ink-3">
+              Transaksi tertangkap otomatis menunggu persetujuanmu. Saldo baru berubah setelah kamu
+              setujui. Tarik ke bawah untuk mengambil yang baru.
+            </Text>
+            {bulk.length > 1 ? (
+              <Button
+                label={`Setujui semua yang yakin (${bulk.length})`}
+                icon="check"
+                onPress={() => void approveAll()}
+                className="mt-4"
+              />
+            ) : null}
+          </View>
+        }
+        renderItem={({ item: p }) => {
+          const tone =
+            p.type === 'INCOME' ? 'income' : p.type === 'TRANSFER' ? 'transfer' : 'expense';
+          const ready = isReady(p);
+          const confident = p.confidence_score >= CONFIDENT;
+          return (
+            <Card className="p-4">
+              <View className="flex-row items-center gap-3">
+                <IconTile
+                  icon={p.type === 'TRANSFER' ? 'transfer' : p.type === 'INCOME' ? 'down' : 'up'}
+                  tone={tone}
+                />
+                <View className="flex-1">
+                  <Text variant="body" className="font-semibold" numberOfLines={1}>
+                    {p.type === 'TRANSFER'
+                      ? `${p.account_name ?? '?'} → ${p.to_account_name ?? '?'}`
+                      : (p.merchant ??
+                        p.category_name ??
+                        (p.type === 'INCOME' ? 'Pemasukan' : 'Pengeluaran'))}
+                  </Text>
+                  <Text variant="caption" className="text-ink-3" numberOfLines={1}>
+                    {SOURCE[p.source]} ·{' '}
+                    {p.type === 'TRANSFER' ? 'Transfer' : (p.account_name ?? 'akun belum dikenali')}{' '}
+                    · {formatDayLabel(p.transaction_date, now)} {formatTime(p.transaction_date)}
+                  </Text>
+                </View>
+                <AmountText
+                  value={p.type === 'EXPENSE' ? -(p.amount + p.admin_fee) : p.amount}
+                  sign={p.type === 'TRANSFER' ? 'never' : 'always'}
+                  tone={tone}
+                  hidden={hideAmounts}
+                />
+              </View>
+
+              <View className="mt-3 flex-row flex-wrap gap-2">
+                <Tag
+                  label={confident ? 'Yakin' : 'Perlu dicek'}
+                  tone={confident ? 'income' : 'pending'}
+                />
+                {p.note ? <Tag label={p.note} tone="neutral" /> : null}
+                {p.category_name && p.type !== 'TRANSFER' ? (
+                  <Tag label={p.category_name} tone="neutral" />
+                ) : null}
+              </View>
+
+              {p.status === 'DUPLICATE' ? (
+                <View className="mt-3 rounded-xl bg-transfer-bg px-3 py-2">
+                  <Text variant="caption" className="text-transfer">
+                    Mirip transaksi yang sudah tercatat (nominal sama, selisih waktu ≤ 10 menit).
+                    Abaikan kalau sama.
+                  </Text>
+                </View>
+              ) : null}
+              {!ready ? (
+                <Text variant="caption" className="mt-3 text-pending">
+                  Akun belum dikenali. Ketuk Ubah untuk memilih akun.
+                </Text>
+              ) : null}
+
+              {p.raw_text ? (
+                <Pressable
+                  onPress={() => {
+                    collapse();
+                    setExpanded(expanded === p.id ? null : p.id);
+                  }}
+                  pressScale={1}
+                  accessibilityRole="button"
+                  className="mt-2 min-h-[36px] justify-center"
+                >
+                  <Text variant="caption" className="font-semibold text-link">
+                    {expanded === p.id ? 'Sembunyikan teks asli' : 'Lihat teks asli'}
+                  </Text>
+                </Pressable>
+              ) : null}
+              {expanded === p.id && p.raw_text ? (
+                <View className="rounded-xl bg-subtle p-3">
+                  <Text variant="caption" className="text-ink-2" selectable>
+                    {p.raw_text}
+                  </Text>
+                </View>
+              ) : null}
+
+              <View className="mt-3 flex-row gap-2">
+                <Button
+                  label="Abaikan"
+                  variant="secondary"
+                  onPress={() => void ignore(p)}
+                  className="min-h-[44px] flex-1 px-3"
+                />
+                <Button
+                  label="Ubah"
+                  variant="secondary"
+                  icon="edit"
+                  onPress={() => router.push({ pathname: '/tambah', params: { pendingId: p.id } })}
+                  className="min-h-[44px] flex-1 px-3"
+                />
+                <Button
+                  label={p.status === 'DUPLICATE' ? 'Tetap' : 'Setujui'}
+                  icon="check"
+                  onPress={() => void approve(p)}
+                  disabled={!ready}
+                  className="min-h-[44px] flex-1 px-3"
+                />
+              </View>
+            </Card>
+          );
+        }}
+        ListEmptyComponent={
+          q.error ? (
+            <ErrorState onRetry={q.reload} />
+          ) : q.loading ? (
+            <SkeletonList rows={3} />
+          ) : (
+            <EmptyState
+              icon="inbox"
+              title="Inbox bersih"
+              body="Transaksi dari notifikasi Livin', SeaBank, ShopeePay, dan DANA muncul di sini. Aktifkan di tab Sync."
+              action="Catat manual"
+              onAction={() => router.push('/tambah')}
+            />
+          )
+        }
+      />
+    </Screen>
+  );
+}
+
+function Tag({ label, tone }: { label: string; tone: 'income' | 'pending' | 'neutral' }) {
+  const cls =
+    tone === 'income'
+      ? 'bg-income-bg text-income'
+      : tone === 'pending'
+        ? 'bg-pending-bg text-pending'
+        : 'bg-subtle text-ink-2';
+  const [bg, fg] = cls.split(' ');
+  return (
+    <View className={`rounded-full px-2.5 py-1 ${bg}`}>
+      <Text variant="caption" className={`font-semibold text-[11px] ${fg}`} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}

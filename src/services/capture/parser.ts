@@ -1,0 +1,236 @@
+/**
+ * Parses a bank / e-wallet notification or email into a transaction guess. Pure: no React,
+ * SQLite or native imports, so it runs in jest and could run in GAS as well.
+ *
+ * Multi-hop rule (CLAUDE.md): money moving between Setya's own accounts
+ * (Livin' → SeaBank → ShopeePay/DANA) is a TRANSFER, never an EXPENSE, so it is not
+ * counted twice. A message that names another own provider ("Top up ShopeePay",
+ * "Transfer ke SeaBank", "dari Livin'") is classified as a transfer leg.
+ *
+ * Message formats differ per app version; the fixtures in __tests__ are representative,
+ * not copies of real notifications. Add real (anonymised) samples there when they show up.
+ */
+
+import { PROVIDERS, type ProviderKey } from './providers';
+
+export type CaptureChannel = 'NOTIFICATION' | 'EMAIL';
+
+export interface RawCapture {
+  channel: CaptureChannel;
+  /** Provider that sent the message (from the package name or email sender). */
+  provider: ProviderKey;
+  title: string;
+  text: string;
+  /** Epoch ms the notification was posted / email received. */
+  postedAt: number;
+}
+
+export interface ParsedCapture {
+  type: 'INCOME' | 'EXPENSE' | 'TRANSFER';
+  amount: number;
+  adminFee: number;
+  /** Provider whose message this is. */
+  provider: ProviderKey;
+  /** Money left this side: OUT (debit) or IN (credit). */
+  direction: 'IN' | 'OUT';
+  /** TRANSFER only: own-account legs. One side may be unknown (null). */
+  fromProvider: ProviderKey | null;
+  toProvider: ProviderKey | null;
+  merchant: string | null;
+  categoryHint: string | null;
+  /** 0..1 */
+  confidence: number;
+}
+
+// ─── Text helpers ──────────────────────────────────────────────────────────
+
+const normalize = (s: string) =>
+  s
+    .replace(/[\u00A0\u2007\u202F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** "Rp1.250.000", "Rp 1,250,000.00", "IDR 25.000,00", "Rp. 9.700.000" → integer rupiah. */
+export function parseAmountToken(token: string): number | null {
+  let t = token.replace(/\s/g, '');
+  // Drop a trailing 2-digit decimal part (",00" / ".00"): rupiah has no cents.
+  t = t.replace(/[.,]\d{2}$/, '');
+  const digits = t.replace(/[.,]/g, '');
+  if (!/^\d+$/.test(digits)) return null;
+  const n = Number(digits);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+const AMOUNT_RE = /(?:Rp\.?|IDR)\s?(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{2})?|\d+(?:[.,]\d{2})?)/gi;
+
+function amountsIn(text: string): { value: number; index: number }[] {
+  const out: { value: number; index: number }[] = [];
+  for (const m of text.matchAll(AMOUNT_RE)) {
+    const v = parseAmountToken(m[1] ?? '');
+    if (v !== null) out.push({ value: v, index: m.index ?? 0 });
+  }
+  return out;
+}
+
+const FEE_RE =
+  /biaya(?:\s+(?:admin|transfer|layanan))?\s*(?::|sebesar)?\s*(?:Rp\.?|IDR)\s?([\d.,]+)/i;
+
+const IGNORE_RE =
+  /\b(otp|kode verifikasi|kode rahasia|jangan berikan|password|kata sandi|login baru|masuk ke akun|promo|voucher|diskon s\.?d|cashback s\.?d|gratis ongkir|tagihan akan jatuh tempo|pengingat)\b/i;
+const FAILED_RE = /\b(gagal|dibatalkan|ditolak|tidak berhasil|pending)\b/i;
+
+const IN_RE =
+  /\b(dana masuk|uang masuk|saldo masuk|transfer masuk|menerima|diterima|terima(?:\s+transfer)?|kredit|credit|top ?up berhasil|isi saldo berhasil|refund|pengembalian dana|cashback)\b/i;
+const OUT_RE =
+  /\b(pembayaran|bayar|membayar|transfer ke|transfer keluar|kirim(?: uang)?|mengirim|debit|tarik tunai|penarikan|pembelian|qris|top ?up (?:ke|shopeepay|dana|gopay|ovo)|isi saldo (?:ke|shopeepay|dana))\b/i;
+
+/** Own providers named in the text, other than `self`. DANA must be upper-case (it is also a word). */
+function mentionedProviders(text: string, self: ProviderKey): ProviderKey[] {
+  const found: ProviderKey[] = [];
+  for (const p of PROVIDERS) {
+    if (p.key === self) continue;
+    const hit =
+      p.key === 'DANA'
+        ? /\bDANA\b(?!\s+(?:masuk|keluar|Anda|kamu))/.test(text)
+        : p.aliases.some((a) =>
+            new RegExp(`\\b${a.replace(/[.*+?^${}()|[\]\\']/g, '\\$&')}`, 'i').test(text),
+          );
+    if (hit) found.push(p.key);
+  }
+  return found;
+}
+
+function cleanName(s: string | undefined): string | null {
+  if (!s) return null;
+  const t = s
+    .replace(
+      /\s+(berhasil|sukses|telah|sebesar|senilai|pada|tanggal|via|menggunakan|dengan|dari|ke)\b.*$/i,
+      '',
+    )
+    .replace(/[.,:;!]+$/, '')
+    .trim();
+  if (t.length < 2 || /^(rp|idr)\b/i.test(t) || /^\d[\d.,]*$/.test(t)) return null;
+  return t.length > 60 ? t.slice(0, 60) : t;
+}
+
+function merchantOf(text: string, direction: 'IN' | 'OUT'): string | null {
+  const patterns =
+    direction === 'OUT'
+      ? [
+          /(?:pembayaran|bayar|membayar)\s+(?:qris\s+)?(?:(?:Rp\.?|IDR)\s?[\d.,]+\s+)?(?:ke|di|kepada)\s+([^\n]+)/i,
+          /(?:transfer|kirim(?: uang)?)\s+(?:(?:Rp\.?|IDR)\s?[\d.,]+\s+)?(?:ke|kepada)\s+([^\n]+)/i,
+          /\b(?:merchant|toko)\s*:?\s+([^\n]+)/i,
+          /\bdi\s+([A-Z0-9][^\n]+)/,
+        ]
+      : [/\b(?:dari|pengirim)\s*:?\s+([^\n]+)/i];
+  for (const re of patterns) {
+    const name = cleanName(re.exec(text)?.[1]);
+    if (name) return name;
+  }
+  return null;
+}
+
+function categoryOf(text: string, type: ParsedCapture['type']): string | null {
+  if (type === 'INCOME') {
+    if (/\b(gaji|payroll|salary)\b/i.test(text)) return 'cat_inc_salary';
+    if (/\b(cashback|refund|pengembalian)\b/i.test(text)) return 'cat_inc_refund';
+    return null;
+  }
+  if (type === 'EXPENSE') {
+    if (/\bqris\b/i.test(text)) return 'cat_exp_qris';
+    if (/\b(pln|listrik|token|pulsa|paket data|indihome|internet|bpjs|pdam)\b/i.test(text))
+      return 'cat_exp_bills';
+    if (/\b(gojek|gocar|goride|grab|maxim|krl|mrt|transjakarta|tol|parkir)\b/i.test(text))
+      return 'cat_exp_transport';
+    if (/\b(paylater|cicilan|spaylater|kredivo|akulaku)\b/i.test(text))
+      return 'cat_exp_installment';
+    return null;
+  }
+  return null;
+}
+
+// ─── Main ──────────────────────────────────────────────────────────────────
+
+export function parseCapture(raw: RawCapture): ParsedCapture | null {
+  const text = normalize(`${raw.title}\n${raw.text}`);
+  if (!text || IGNORE_RE.test(text) || FAILED_RE.test(text)) return null;
+
+  const amounts = amountsIn(text);
+  const fee = (() => {
+    const m = FEE_RE.exec(text);
+    return m ? (parseAmountToken(m[1] ?? '') ?? 0) : 0;
+  })();
+  // Main amount: the first amount that is not the fee.
+  const main = amounts.find((a) => !(fee && a.value === fee && amounts.length > 1));
+  if (!main) return null;
+
+  const isIn = IN_RE.test(text);
+  // "Transfer Rp350.000 ke BUDI": amount between the verb and "ke".
+  const isOut =
+    OUT_RE.test(text) || /\b(transfer|kirim)\b(?!\s+masuk)[^\n]{0,40}?\bke\b/i.test(text);
+  if (!isIn && !isOut) return null;
+
+  // Wallet top-up seen from the wallet itself ("Top up Rp50.000 berhasil") is money IN.
+  const topUp = /\b(top ?up|isi saldo)\b/i.test(text);
+  let direction: 'IN' | 'OUT';
+  if (isIn && !isOut) direction = 'IN';
+  else if (isOut && !isIn) direction = 'OUT';
+  else
+    direction =
+      topUp &&
+      (raw.provider === 'SHOPEEPAY' || raw.provider === 'DANA') &&
+      !mentionedProviders(text, raw.provider).some((k) => k === 'SHOPEEPAY' || k === 'DANA')
+        ? 'IN'
+        : 'OUT';
+
+  const others = mentionedProviders(text, raw.provider);
+  let confidence = 0.55;
+  if (amounts.length > 0) confidence += 0.15;
+  if (isIn !== isOut) confidence += 0.15;
+
+  let type: ParsedCapture['type'];
+  let fromProvider: ProviderKey | null = null;
+  let toProvider: ProviderKey | null = null;
+
+  if (others.length > 0) {
+    type = 'TRANSFER';
+    const other = others[0] ?? null;
+    if (direction === 'OUT') {
+      fromProvider = raw.provider;
+      toProvider = other;
+    } else {
+      fromProvider = other;
+      toProvider = raw.provider;
+    }
+    confidence += 0.1;
+  } else if (
+    topUp &&
+    direction === 'IN' &&
+    (raw.provider === 'SHOPEEPAY' || raw.provider === 'DANA')
+  ) {
+    // Top-up landed but the source is not named: a transfer whose source the inbox fills
+    // in (merge with the bank's OUT leg) or the user picks.
+    type = 'TRANSFER';
+    toProvider = raw.provider;
+    confidence -= 0.1;
+  } else {
+    type = direction === 'IN' ? 'INCOME' : 'EXPENSE';
+  }
+
+  const merchant = type === 'TRANSFER' ? null : merchantOf(text, direction);
+  if (merchant) confidence += 0.05;
+
+  return {
+    type,
+    amount: main.value,
+    // A fee is charged to the sender; on the receiving side it is not ours.
+    adminFee: direction === 'OUT' ? fee : 0,
+    provider: raw.provider,
+    direction,
+    fromProvider,
+    toProvider,
+    merchant,
+    categoryHint: categoryOf(text, type),
+    confidence: Math.max(0, Math.min(1, Math.round(confidence * 100) / 100)),
+  };
+}

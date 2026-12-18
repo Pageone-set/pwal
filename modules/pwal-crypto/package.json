@@ -1,0 +1,7 @@
+{
+  "name": "pwal-crypto",
+  "version": "0.1.0",
+  "private": true,
+  "description": "pwal: native PBKDF2-HMAC-SHA256 for the backup passphrase (Hermes is too slow for 310k iterations)",
+  "main": "index.ts"
+}

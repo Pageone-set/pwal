@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="pwal">
+  <rect width="64" height="64" rx="16" fill="#141414"/>
+  <rect x="13" y="13" width="38" height="11" rx="5.5" fill="#F6F4F1" transform="rotate(-6 32 18.5)"/>
+  <rect x="13" y="26.5" width="38" height="11" rx="5.5" fill="#E4DED2"/>
+  <rect x="13" y="40" width="38" height="11" rx="5.5" fill="#F95C4B" transform="rotate(5 32 45.5)"/>
+</svg>

@@ -1,0 +1,35 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Light-theme fallback for the CSS variables. At runtime <ThemeProvider> overrides them per theme
+ * with values from src/theme/tokens.ts — keep these in sync with palette.light.
+ */
+:root {
+  --c-canvas: 246 244 241;
+  --c-surface: 255 255 255;
+  --c-subtle: 228 222 210;
+  --c-line: 228 222 210;
+  --c-ink: 44 44 44;
+  --c-ink-2: 94 88 80;
+  --c-ink-3: 115 109 100;
+  --c-ink-disabled: 181 181 181;
+  --c-primary: 20 20 20;
+  --c-on-primary: 246 244 241;
+  --c-accent: 249 92 75;
+  --c-link: 184 50 31;
+  --c-hero: 20 20 20;
+  --c-on-hero: 246 244 241;
+  --c-income: 4 120 87;
+  --c-income-bg: 236 253 245;
+  --c-expense: 190 18 60;
+  --c-expense-bg: 255 241 242;
+  --c-transfer: 180 83 9;
+  --c-transfer-bg: 255 251 235;
+  --c-pending: 67 56 202;
+  --c-pending-bg: 238 242 255;
+  --c-danger: 168 32 26;
+  --c-success: 4 120 87;
+  --c-focus: 249 92 75;
+}

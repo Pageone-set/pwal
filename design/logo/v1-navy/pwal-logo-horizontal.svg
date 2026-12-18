@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 64" role="img" aria-label="pwal">
+  <!-- Mark: Option A "Koin-p". Wordmark is live text in Plus Jakarta Sans ExtraBold: outline it before print use. -->
+  <rect width="64" height="64" rx="16" fill="#0A3C6E"/>
+  <path d="M22 19v31" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="32.5" cy="27.5" r="10.5" fill="none" stroke="#FFFFFF" stroke-width="7"/>
+  <circle cx="32.5" cy="27.5" r="3.6" fill="#1783C1"/>
+  <text x="80" y="45" font-family="'Plus Jakarta Sans', 'Inter', sans-serif" font-weight="800" font-size="40" letter-spacing="-1.6" fill="#333333">pwal</text>
+</svg>

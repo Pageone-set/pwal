@@ -1,0 +1,121 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      architectures:
+        description: 'ABIs to build (comma separated)'
+        required: false
+        default: 'arm64-v8a'
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # arm64-v8a covers practically every Android phone from the last ~8 years and
+      # halves build time. Use the workflow_dispatch input for a universal APK.
+      RN_ARCHS: ${{ github.event.inputs.architectures || 'arm64-v8a' }}
+      GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" -Dorg.gradle.daemon=false
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js (LTS)
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Unit tests
+        run: npm test -- --ci
+
+      - name: Expo prebuild (CNG)
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Setup Gradle (cache)
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure release signing
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] \
+             && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            KS="$RUNNER_TEMP/release.keystore"
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KS"
+            {
+              echo "ANDROID_KEYSTORE_PATH=$KS"
+              echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
+              echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS"
+              echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+            echo "Release keystore configured."
+          else
+            echo "mode=debug" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Debug signing::Keystore secrets are not set. The APK is signed with the DEBUG keystore. Set ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD for release signing."
+          fi
+
+      - name: Build release APK
+        working-directory: android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace \
+            -PreactNativeArchitectures="$RN_ARCHS"
+
+      - name: Collect APK
+        id: apk
+        run: |
+          DATE=$(date -u +%Y%m%d)
+          SHORT_SHA=$(git rev-parse --short=7 HEAD)
+          NAME="pwal-${DATE}-${SHORT_SHA}"
+          SRC=$(find android/app/build/outputs/apk/release -name '*.apk' | head -n 1)
+          if [ -z "$SRC" ]; then echo "No APK produced" >&2; exit 1; fi
+          mkdir -p dist
+          cp "$SRC" "dist/${NAME}.apk"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          ls -lh dist
+          echo "### APK: \`${NAME}.apk\` (signing: ${{ steps.signing.outputs.mode }})" >> "$GITHUB_STEP_SUMMARY"
+          # SHA-1 of the signing certificate: register it in the Google Cloud OAuth client (Android).
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner
+          SHA1=$("$APKSIGNER" verify --print-certs "dist/${NAME}.apk" | grep -m1 'SHA-1 digest' | awk '{print $NF}' | sed 's/../&:/g; s/:$//' | tr 'a-f' 'A-F')
+          echo "Signing certificate SHA-1: \`${SHA1}\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.name }}
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"

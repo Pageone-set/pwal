@@ -1,0 +1,7 @@
+{
+  "name": "pwal-notifications",
+  "version": "0.1.0",
+  "private": true,
+  "description": "pwal: Android NotificationListenerService for allowlisted bank/e-wallet apps",
+  "main": "index.ts"
+}
