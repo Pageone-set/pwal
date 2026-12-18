@@ -129,6 +129,10 @@ Kirim yang berbeda ke Claude, beserta 2–3 contoh teks notifikasi asli yang nom
    - User type **External**, nama app `pwal`, isi email dukungan dengan email-mu.
    - Scopes: tambahkan `.../auth/drive.appdata`.
    - Test users: tambahkan email Google-mu.
+   - **Branding** wajib lengkap sebelum bisa publish: App name, User support email, Developer contact,
+     Application home page `https://pageone-set.github.io/pwal-site/`, privacy policy
+     `https://pageone-set.github.io/pwal-site/privacy.html` (sumber di `site/`, repo publik `pwal-site`),
+     dan Authorized domain `pageone-set.github.io`. Jangan unggah logo (memicu verifikasi).
    - Setelah tersimpan, tekan **Publish app → In production**. Ini perlu supaya izinnya tidak kedaluwarsa
      setelah 7 hari. Verifikasi Google tidak diperlukan untuk pemakaian sendiri; saat login akan muncul
      layar "Google hasn't verified this app" → **Advanced → Go to pwal**.
