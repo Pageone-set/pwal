@@ -53,33 +53,17 @@ Tanpa keystore, CI menandatangani APK dengan **kunci debug**. APK tetap bisa dip
   dan data di HP hilang kecuali sudah dibackup.
 - Untuk Google Sign-In, SHA-1 yang didaftarkan harus sesuai dengan kunci yang dipakai.
 
-Sebaiknya buat keystore release **sebelum** mulai memakai app sungguhan. Keystore dibuat dengan `keytool`,
-yang ikut terpasang bersama JDK:
+Sebaiknya buat keystore release **sebelum** mulai memakai app sungguhan. Ada skrip yang mengerjakan
+semuanya tanpa JDK (memakai `openssl` dari Git for Windows) dan mengisi 4 secret GitHub lewat `gh`:
 
 ```powershell
-winget install EclipseAdoptium.Temurin.17.JDK
+powershell -ExecutionPolicy Bypass -File "D:\apk-finasial- pribadi\scripts\setup-release-keystore.ps1"
 ```
 
-Buka PowerShell baru, lalu buat keystore di folder **di luar** proyek:
-
-```powershell
-keytool -genkeypair -v -keystore "$HOME\pwal-release.keystore" -alias pwal -keyalg RSA -keysize 2048 -validity 10000
-```
-
-`keytool` menanyakan password dan identitas (isi bebas). Salin keystore sebagai base64 ke clipboard:
-
-```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\pwal-release.keystore")) | Set-Clipboard
-```
-
-Di GitHub, buka repo → **Settings → Secrets and variables → Actions → New repository secret**, lalu isi:
-
-| Secret | Isi |
-|---|---|
-| `ANDROID_KEYSTORE_BASE64` | tempel dari clipboard |
-| `ANDROID_KEYSTORE_PASSWORD` | password keystore |
-| `ANDROID_KEY_ALIAS` | `pwal` |
-| `ANDROID_KEY_PASSWORD` | password key (sama dengan di atas kalau tidak dibedakan) |
+Skrip meminta password dua kali (tidak tampil di layar), membuat `C:\Users\<kamu>\pwal-release.keystore`
+(PKCS12, alias `pwal`), mengisi `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
+`ANDROID_KEY_PASSWORD` di repo, lalu menampilkan SHA-1. Butuh `gh auth login` sekali. Skrip menolak jalan
+kalau keystore sudah ada, jadi kunci lama tidak tertimpa.
 
 > **Simpan `pwal-release.keystore` dan password-nya di password manager dan satu salinan offline.**
 > Kalau hilang, kamu tidak bisa memperbarui app lagi: harus uninstall, lalu pulihkan dari backup Drive.
