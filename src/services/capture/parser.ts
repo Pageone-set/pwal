@@ -63,11 +63,21 @@ export function parseAmountToken(token: string): number | null {
 
 const AMOUNT_RE = /(?:Rp\.?|IDR)\s?(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{2})?|\d+(?:[.,]\d{2})?)/gi;
 
+/** "sebesar 17.000" (SeaBank QRIS): no currency sign, so only after an amount word. */
+const BARE_AMOUNT_RE =
+  /\b(?:sebesar|senilai|nominal|jumlah|total)\s*:?\s*(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{2})?|\d+(?:[.,]\d{2})?)\b/gi;
+
 function amountsIn(text: string): { value: number; index: number }[] {
   const out: { value: number; index: number }[] = [];
   for (const m of text.matchAll(AMOUNT_RE)) {
     const v = parseAmountToken(m[1] ?? '');
     if (v !== null) out.push({ value: v, index: m.index ?? 0 });
+  }
+  if (out.length === 0) {
+    for (const m of text.matchAll(BARE_AMOUNT_RE)) {
+      const v = parseAmountToken(m[1] ?? '');
+      if (v !== null) out.push({ value: v, index: m.index ?? 0 });
+    }
   }
   return out;
 }
@@ -111,8 +121,10 @@ function mentionedProviders(text: string, self: ProviderKey): ProviderKey[] {
 function cleanName(s: string | undefined): string | null {
   if (!s) return null;
   const t = s
+    // QRIS terminal / merchant id in front of the name ("MBL761577 Wrg Restu Bunda").
+    .replace(/^(?:[A-Z]{2,6}\d{4,}|\d{6,})\s+(?=\S)/, '')
     .replace(
-      /\s+(berhasil|sukses|telah|sebesar|senilai|pada|tanggal|via|menggunakan|dengan|dari|ke)\b.*$/i,
+      /\s+(berhasil|sukses|telah|sebesar|senilai|nominal|pada|tanggal|via|menggunakan|dengan|dari|ke)\b.*$/i,
       '',
     )
     .replace(/[.,:;!]+$/, '')
@@ -125,7 +137,7 @@ function merchantOf(text: string, direction: 'IN' | 'OUT'): string | null {
   const patterns =
     direction === 'OUT'
       ? [
-          /(?:pembayaran|bayar|membayar)\s+(?:qris\s+)?(?:(?:Rp\.?|IDR)\s?[\d.,]+\s+)?(?:ke|di|kepada)\s+([^\n]+)/i,
+          /(?:pembayaran|bayar|membayar)\s+(?:qris\s+)?(?:(?:Rp\.?|IDR)\s?[\d.,]+\s+)?(?:ke|di|kepada|untuk)\s+([^\n]+)/i,
           /(?:transfer|kirim(?: uang)?)\s+(?:(?:Rp\.?|IDR)\s?[\d.,]+\s+)?(?:ke|kepada)\s+([^\n]+)/i,
           /\b(?:merchant|toko)\s*:?\s+([^\n]+)/i,
           /\bdi\s+([A-Z0-9][^\n]+)/,

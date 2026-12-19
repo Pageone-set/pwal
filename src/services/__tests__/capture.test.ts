@@ -167,6 +167,18 @@ const CASES: {
     amount: 50_000,
   },
   {
+    name: 'real: SeaBank QRIS payment, amount without Rp',
+    raw: notif(
+      'SEABANK',
+      'Pembayaran QRIS berhasil',
+      'Pembayaran QRIS untuk MBL761577 Wrg Restu Bunda sebesar 17.000 telah berhasil.',
+    ),
+    type: 'EXPENSE',
+    amount: 17_000,
+    merchant: 'Wrg Restu Bunda',
+    category: 'cat_exp_qris',
+  },
+  {
     name: 'SeaBank realtime transfer in',
     raw: notif('SEABANK', 'Realtime Transfer', 'Kamu menerima transfer real-time senilai Rp25.000'),
     type: 'INCOME',
@@ -219,6 +231,10 @@ describe('parseCapture', () => {
     ],
     ['no amount', notif('SEABANK', 'Info', 'Rekeningmu aktif. Selamat menabung!')],
     ['login', notif('MANDIRI', 'Login baru', 'Login baru terdeteksi di perangkat lain')],
+    [
+      'bare number that is not an amount',
+      notif('SEABANK', 'Info', 'Hubungi 1500130 jika ada pertanyaan tentang rekeningmu'),
+    ],
   ])('ignores %s', (_n, raw) => expect(parseCapture(raw)).toBeNull());
 });
 
