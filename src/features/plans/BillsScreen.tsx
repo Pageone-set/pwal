@@ -119,7 +119,8 @@ export function BillsScreen() {
                     label="Tandai lunas"
                     icon="check"
                     variant="secondary"
-                    className="mt-3 min-h-[44px]"
+                    size="sm"
+                    className="mt-3"
                     onPress={() => setPay(b)}
                   />
                 ) : null}
@@ -262,7 +263,7 @@ function BillFormSheet({
         icon="check"
         onPress={() => void save()}
         disabled={!name.trim() || !amount}
-        className="mt-5"
+        className="mt-6"
       />
       {editing ? (
         <View className="mt-2 flex-row gap-2">
@@ -375,7 +376,7 @@ function PayBillSheet({ bill, onClose }: { bill: BillView | null; onClose: () =>
         loading={busy}
         disabled={record && (!amount || !accountId)}
         onPress={() => void confirm()}
-        className="mt-5"
+        className="mt-6"
       />
       <AccountSheet
         visible={picker}

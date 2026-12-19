@@ -270,7 +270,7 @@ function InvestmentFormSheet({
         icon="check"
         onPress={() => void save()}
         disabled={!name.trim() || !u}
-        className="mt-5"
+        className="mt-6"
       />
     </Sheet>
   );
@@ -373,7 +373,7 @@ function PriceSheet({
           ))}
         </View>
       ) : null}
-      <View className="mt-5 flex-row gap-2">
+      <View className="mt-6 flex-row gap-2">
         <Button
           label="Ubah"
           icon="edit"

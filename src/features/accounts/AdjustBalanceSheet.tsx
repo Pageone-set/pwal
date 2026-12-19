@@ -111,7 +111,7 @@ export function AdjustBalanceSheet({
         onPress={() => void save()}
         loading={saving}
         disabled={actual === null}
-        className="mt-5"
+        className="mt-6"
       />
     </Sheet>
   );

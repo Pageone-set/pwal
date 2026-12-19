@@ -102,11 +102,11 @@ export function NetWorthScreen() {
             ) : null}
           </Card>
 
-          <Card className="mt-4 p-4">
+          <Card className="mt-3 p-4">
             <NetWorthChart points={history} hidden={hideAmounts} />
           </Card>
 
-          <Card className="mt-4">
+          <Card className="mt-3">
             {[
               {
                 label: 'Kas & rekening',

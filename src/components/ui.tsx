@@ -74,6 +74,8 @@ interface ButtonProps {
   label: string;
   onPress: () => void;
   variant?: ButtonVariant;
+  /** md: 52dp, main actions. sm: 44dp, several buttons in a row (cards, sheets). */
+  size?: 'md' | 'sm';
   icon?: IconName;
   disabled?: boolean;
   loading?: boolean;
@@ -84,6 +86,7 @@ export function Button({
   label,
   onPress,
   variant = 'primary',
+  size = 'md',
   icon,
   disabled,
   loading,
@@ -98,16 +101,22 @@ export function Button({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
-      className={`min-h-[52px] flex-row items-center justify-center gap-2 rounded-full px-6 ${s.box} ${
-        disabled ? 'opacity-40' : ''
-      } ${className}`}
+      className={`flex-row items-center justify-center rounded-full ${
+        size === 'sm'
+          ? `min-h-[44px] gap-1.5 ${variant === 'ghost' ? 'px-2' : 'px-4'}`
+          : `min-h-[52px] gap-2 ${variant === 'ghost' ? 'px-3' : 'px-6'}`
+      } ${s.box} ${disabled ? 'opacity-40' : ''} ${className}`}
     >
       {loading ? (
         <ActivityIndicator color={colors[s.icon]} />
       ) : (
         <>
-          {icon ? <Icon name={icon} size={20} color={s.icon} /> : null}
-          <Text variant="body" className={`font-semibold text-[15px] ${s.text}`}>
+          {icon ? <Icon name={icon} size={size === 'sm' ? 18 : 20} color={s.icon} /> : null}
+          <Text
+            variant="body"
+            numberOfLines={1}
+            className={`shrink font-semibold ${size === 'sm' ? 'text-[14px]' : 'text-[15px]'} ${s.text}`}
+          >
             {label}
           </Text>
         </>
@@ -384,7 +393,7 @@ export function EmptyState({
         {body}
       </Text>
       {action && onAction ? (
-        <Button label={action} onPress={onAction} variant="secondary" className="mt-5" />
+        <Button label={action} onPress={onAction} variant="secondary" className="mt-6" />
       ) : null}
     </View>
   );

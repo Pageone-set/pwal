@@ -122,7 +122,7 @@ export function InboxScreen() {
       <FlatList
         data={items}
         keyExtractor={(p) => p.id}
-        contentContainerClassName="px-[18px] pb-32 gap-3"
+        contentContainerClassName="px-gutter pb-tab-end gap-3"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
         ListHeaderComponent={
           <View className="pb-2 pt-3">
@@ -150,31 +150,37 @@ export function InboxScreen() {
           const confident = p.confidence_score >= CONFIDENT;
           return (
             <Card className="p-4">
-              <View className="flex-row items-center gap-3">
+              <View className="flex-row items-start gap-3">
                 <IconTile
                   icon={p.type === 'TRANSFER' ? 'transfer' : p.type === 'INCOME' ? 'down' : 'up'}
                   tone={tone}
                 />
-                <View className="flex-1">
-                  <Text variant="body" className="font-semibold" numberOfLines={1}>
-                    {p.type === 'TRANSFER'
-                      ? `${p.account_name ?? '?'} → ${p.to_account_name ?? '?'}`
-                      : (p.merchant ??
-                        p.category_name ??
-                        (p.type === 'INCOME' ? 'Pemasukan' : 'Pengeluaran'))}
-                  </Text>
+                <View className="flex-1 gap-1">
+                  <View className="flex-row items-start gap-3">
+                    <Text variant="body" className="flex-1 font-semibold" numberOfLines={2}>
+                      {p.type === 'TRANSFER'
+                        ? `${p.account_name ?? '?'} → ${p.to_account_name ?? '?'}`
+                        : (p.merchant ??
+                          p.category_name ??
+                          (p.type === 'INCOME' ? 'Pemasukan' : 'Pengeluaran'))}
+                    </Text>
+                    <AmountText
+                      value={p.type === 'EXPENSE' ? -(p.amount + p.admin_fee) : p.amount}
+                      sign={p.type === 'TRANSFER' ? 'never' : 'always'}
+                      tone={tone}
+                      hidden={hideAmounts}
+                    />
+                  </View>
                   <Text variant="caption" className="text-ink-3" numberOfLines={1}>
-                    {SOURCE[p.source]} ·{' '}
-                    {p.type === 'TRANSFER' ? 'Transfer' : (p.account_name ?? 'akun belum dikenali')}{' '}
-                    · {formatDayLabel(p.transaction_date, now)} {formatTime(p.transaction_date)}
+                    {[
+                      SOURCE[p.source],
+                      p.type === 'TRANSFER' ? null : (p.account_name ?? 'akun belum dikenali'),
+                      `${formatDayLabel(p.transaction_date, now)} ${formatTime(p.transaction_date)}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </Text>
                 </View>
-                <AmountText
-                  value={p.type === 'EXPENSE' ? -(p.amount + p.admin_fee) : p.amount}
-                  sign={p.type === 'TRANSFER' ? 'never' : 'always'}
-                  tone={tone}
-                  hidden={hideAmounts}
-                />
               </View>
 
               <View className="mt-3 flex-row flex-wrap gap-2">
@@ -218,33 +224,29 @@ export function InboxScreen() {
                 </Pressable>
               ) : null}
               {expanded === p.id && p.raw_text ? (
-                <View className="rounded-xl bg-subtle p-3">
+                <View className="mt-1 rounded-xl bg-subtle p-3">
                   <Text variant="caption" className="text-ink-2" selectable>
                     {p.raw_text}
                   </Text>
                 </View>
               ) : null}
 
-              <View className="mt-3 flex-row gap-2">
-                <Button
-                  label="Abaikan"
-                  variant="secondary"
-                  onPress={() => void ignore(p)}
-                  className="min-h-[44px] flex-1 px-3"
-                />
+              <View className="mt-4 flex-row items-center gap-2 border-t border-line pt-3">
+                <Button label="Abaikan" variant="ghost" size="sm" onPress={() => void ignore(p)} />
+                <View className="flex-1" />
                 <Button
                   label="Ubah"
                   variant="secondary"
+                  size="sm"
                   icon="edit"
                   onPress={() => router.push({ pathname: '/tambah', params: { pendingId: p.id } })}
-                  className="min-h-[44px] flex-1 px-3"
                 />
                 <Button
-                  label={p.status === 'DUPLICATE' ? 'Tetap' : 'Setujui'}
+                  label={p.status === 'DUPLICATE' ? 'Tetap catat' : 'Setujui'}
+                  size="sm"
                   icon="check"
                   onPress={() => void approve(p)}
                   disabled={!ready}
-                  className="min-h-[44px] flex-1 px-3"
                 />
               </View>
             </Card>

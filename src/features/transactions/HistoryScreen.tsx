@@ -83,14 +83,14 @@ export function HistoryScreen() {
 
   return (
     <Screen>
-      <View className="flex-row items-center gap-2 px-[18px] pb-2 pt-2">
+      <View className="flex-row items-center gap-2 px-gutter pb-2 pt-2">
         <IconButton icon="back" label="Kembali" onPress={() => router.back()} tone="plain" />
         <Text variant="title" accessibilityRole="header">
           Riwayat
         </Text>
       </View>
 
-      <View className="px-[18px]">
+      <View className="px-gutter">
         <View className="min-h-[48px] flex-row items-center gap-2 rounded-full border border-line bg-surface px-4">
           <Icon name="search" size={18} color="ink-3" />
           <TextInput
@@ -129,7 +129,7 @@ export function HistoryScreen() {
         horizontal
         showsHorizontalScrollIndicator={false}
         className="grow-0"
-        contentContainerClassName="gap-2 px-[18px] py-3"
+        contentContainerClassName="gap-2 px-gutter py-3"
       >
         {TYPE_CHIPS.map((c) => (
           <Chip
@@ -144,7 +144,7 @@ export function HistoryScreen() {
       {q.error ? (
         <ErrorState onRetry={q.reload} />
       ) : q.loading ? (
-        <View className="px-[18px]">
+        <View className="px-gutter">
           <SkeletonList rows={6} />
         </View>
       ) : (
@@ -152,7 +152,7 @@ export function HistoryScreen() {
           sections={sections}
           keyExtractor={(t) => t.id}
           stickySectionHeadersEnabled
-          contentContainerClassName="px-[18px] pb-24"
+          contentContainerClassName="px-gutter pb-stack-end"
           renderSectionHeader={({ section }) => (
             <View className="flex-row items-center justify-between bg-canvas pb-1 pt-4">
               <Text variant="overline" className="text-ink-3">

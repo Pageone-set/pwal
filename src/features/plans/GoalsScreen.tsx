@@ -291,7 +291,7 @@ function GoalFormSheet({
         icon="check"
         onPress={() => void save()}
         disabled={!name.trim() || (kind === 'SINKING' && !target)}
-        className="mt-5"
+        className="mt-6"
       />
       <AccountSheet
         visible={picker}
@@ -431,7 +431,7 @@ function GoalDetailSheet({
         </>
       )}
 
-      <View className="mt-5 flex-row gap-2">
+      <View className="mt-6 flex-row gap-2">
         <Button
           label="Ubah"
           icon="edit"

@@ -354,7 +354,7 @@ function PassphraseSheet({
               .finally(() => setBusy(false));
           }, 50);
         }}
-        className="mt-5"
+        className="mt-6"
       />
     </Sheet>
   );
@@ -448,7 +448,7 @@ function RestoreSheet({
             loading={busy}
             disabled={pass.length === 0}
             onPress={() => setTimeout(() => restore(selected, pass), 50)}
-            className="mt-5"
+            className="mt-6"
           />
         </>
       ) : (

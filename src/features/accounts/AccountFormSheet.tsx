@@ -120,7 +120,7 @@ export function AccountFormSheet({
         onPress={() => void save()}
         loading={saving}
         disabled={!name.trim()}
-        className="mt-5"
+        className="mt-6"
       />
     </Sheet>
   );

@@ -131,6 +131,27 @@ export const space = {
   12: 48,
 } as const;
 
+/**
+ * Layout rhythm on the 4-pt grid. Tailwind names: px-gutter, pb-tab-end, pb-stack-end.
+ * gutter = screen side margin (same as Sheet), section = between titled sections (mt-6),
+ * block = between cards in a section (gap-3), inline = icon↔text / chips / button rows (gap-2),
+ * tight = title↔subtitle (mt-1), cardPad = card padding (p-4; hero p-5),
+ * field = form label top margin (mt-5, mb-2), cta = primary button after the last field (mt-6).
+ */
+export const layout = {
+  gutter: 20,
+  section: 24,
+  block: 12,
+  inline: 8,
+  tight: 4,
+  cardPad: 16,
+  heroPad: 20,
+  field: 20,
+  cta: 24,
+  tabEnd: 128,
+  stackEnd: 48,
+} as const;
+
 export const fontFamily = {
   regular: 'PlusJakartaSans_400Regular',
   medium: 'PlusJakartaSans_500Medium',

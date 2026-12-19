@@ -74,7 +74,7 @@ export function ScanScreen() {
 
   return (
     <Screen edges={['top', 'bottom']}>
-      <View className="flex-row items-center justify-between px-[18px] pb-2 pt-2">
+      <View className="flex-row items-center justify-between px-gutter pb-2 pt-2">
         <IconButton icon="x" label="Tutup" onPress={() => router.back()} />
         <Text variant="heading" className="font-bold text-[17px]" accessibilityRole="header">
           Scan struk
@@ -100,7 +100,7 @@ export function ScanScreen() {
         </Text>
       </View>
 
-      <View className="gap-3 px-[18px] pb-3">
+      <View className="gap-3 px-gutter pb-3">
         <Button
           label="Ambil foto"
           icon="camera"

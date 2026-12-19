@@ -38,6 +38,29 @@ Aturan wajib untuk siapa pun (manusia atau Claude) yang menulis kode/desain di r
 - SHOULD satu aksi primer per layar; aksi destruktif memakai warna `danger` + konfirmasi atau undo.
 - SHOULD animasi ≤ 250ms, hormati "Kurangi gerakan" (`useReducedMotion`).
 
+### 3.1 Spacing & layout (grid 4 pt, ritme 8 pt)
+
+Nilai ada di `layout` (`src/theme/tokens.ts`); kelas Tailwind: `px-gutter`, `pb-tab-end`, `pb-stack-end`.
+
+| Aturan | Nilai | Kelas |
+|---|---|---|
+| **MUST** margin kiri-kanan layar & header | 20 (sama dengan Sheet) | `px-gutter` |
+| **MUST** ruang bawah layar tab (lewati FAB) / layar stack | 128 / 48 | `pb-tab-end` / `pb-stack-end` |
+| Antar-section berjudul | 24 | `mt-6` (SectionHeader) |
+| Antar-kartu dalam satu section | 12 | `gap-3` / `mt-3` |
+| Ikon↔teks, chip, deret tombol | 8 | `gap-2` |
+| Judul↔subjudul | 4 | `gap-1` / `mt-1` |
+| Padding kartu / hero | 16 / 20 | `p-4` / `p-5` |
+| Label form | 20 atas, 8 bawah | `FieldLabel` |
+| Tombol utama setelah field terakhir | 24 | `mt-6` |
+
+- **MUST NOT** nilai arbitrer (`px-[18px]`) untuk spacing; tambah token kalau perlu.
+- **MUST** ukuran tombol lewat prop `size` (`md` 52dp, `sm` 44dp untuk beberapa tombol sejajar),
+  bukan `min-h-*`/`px-*` di `className`: kelas yang bentrok tidak dijamin menang di NativeWind.
+- **MUST** label tombol satu baris. Kalau tidak muat, kurangi jumlah tombol (aksi sekunder jadi
+  `ghost`), jangan biarkan teks patah.
+- Kartu dengan aksi: konten → garis `border-t` → aksi rata kanan; aksi sekunder/destruktif di kiri.
+
 ## 4. Penulisan (UX copy)
 
 | Konteks | Pola | Contoh |

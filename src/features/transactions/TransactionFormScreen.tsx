@@ -266,7 +266,7 @@ export function TransactionFormScreen() {
   return (
     <Screen edges={['top', 'bottom']}>
       {/* App bar */}
-      <View className="flex-row items-center justify-between px-[18px] pb-2 pt-2">
+      <View className="flex-row items-center justify-between px-gutter pb-2 pt-2">
         <IconButton icon="x" label="Tutup" onPress={() => router.back()} />
         <Text variant="heading" className="font-bold text-[17px]" accessibilityRole="header">
           {pendingId
@@ -280,7 +280,7 @@ export function TransactionFormScreen() {
         <View className="w-12" />
       </View>
 
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="px-[18px] pb-6">
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="px-gutter pb-6">
         {receiptUri ? (
           <View className="mb-4 flex-row items-center gap-3 rounded-2xl border border-line bg-surface p-3">
             <Image
@@ -440,7 +440,7 @@ export function TransactionFormScreen() {
       </ScrollView>
 
       {/* Bottom: keypad + save */}
-      <View className="border-t border-line bg-canvas px-[14px] pb-2 pt-2">
+      <View className="border-t border-line bg-canvas px-gutter pb-2 pt-2">
         {keypad && loaded ? <Keypad value={amount} onChange={setAmount} onReject={shake} /> : null}
         <Button
           label={pendingId ? 'Setujui' : editId ? 'Simpan perubahan' : 'Simpan'}

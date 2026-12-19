@@ -206,7 +206,7 @@ function BudgetSheet({
         icon="check"
         onPress={() => void save()}
         disabled={!amount || !categoryId}
-        className="mt-5"
+        className="mt-6"
       />
       {editing ? (
         <Button

@@ -4,11 +4,31 @@
  * @type {import('tailwindcss').Config}
  */
 const tokens = [
-  'canvas', 'surface', 'subtle', 'line',
-  'ink', 'ink-2', 'ink-3', 'ink-disabled',
-  'primary', 'on-primary', 'accent', 'link', 'hero', 'on-hero',
-  'income', 'income-bg', 'expense', 'expense-bg', 'transfer', 'transfer-bg', 'pending', 'pending-bg',
-  'danger', 'success', 'focus',
+  'canvas',
+  'surface',
+  'subtle',
+  'line',
+  'ink',
+  'ink-2',
+  'ink-3',
+  'ink-disabled',
+  'primary',
+  'on-primary',
+  'accent',
+  'link',
+  'hero',
+  'on-hero',
+  'income',
+  'income-bg',
+  'expense',
+  'expense-bg',
+  'transfer',
+  'transfer-bg',
+  'pending',
+  'pending-bg',
+  'danger',
+  'success',
+  'focus',
 ];
 
 const colors = Object.fromEntries(tokens.map((t) => [t, `rgb(var(--c-${t}) / <alpha-value>)`]));
@@ -36,6 +56,8 @@ module.exports = {
         caption: ['12px', { lineHeight: '16px' }],
         overline: ['11px', { lineHeight: '14px', letterSpacing: '0.66px' }],
       },
+      // Layout spacing (see `layout` in src/theme/tokens.ts and docs/04-rules.md §Spacing).
+      spacing: { gutter: '20px', 'tab-end': '128px', 'stack-end': '48px' },
       minHeight: { touch: '48px' },
       minWidth: { touch: '48px' },
     },

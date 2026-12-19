@@ -18,14 +18,17 @@ export function PlanScreen({
   const router = useRouter();
   return (
     <Screen edges={['top']}>
-      <View className="flex-row items-center justify-between px-[18px] pb-2 pt-2">
+      <View className="flex-row items-center justify-between px-gutter pb-2 pt-2">
         <IconButton icon="back" label="Kembali" onPress={() => router.back()} />
         <Text variant="heading" className="font-bold text-[17px]" accessibilityRole="header">
           {title}
         </Text>
         <View className="min-w-12 items-end">{action}</View>
       </View>
-      <ScrollView contentContainerClassName="px-[18px] pb-24" keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerClassName="px-gutter pb-stack-end"
+        keyboardShouldPersistTaps="handled"
+      >
         {children}
       </ScrollView>
     </Screen>

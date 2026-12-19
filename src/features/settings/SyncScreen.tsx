@@ -65,7 +65,7 @@ export function SyncScreen() {
 
   return (
     <Screen>
-      <ScrollView contentContainerClassName="px-[18px] pb-32">
+      <ScrollView contentContainerClassName="px-gutter pb-tab-end">
         <Text variant="title" className="pb-4 pt-3" accessibilityRole="header">
           Sync & setelan
         </Text>

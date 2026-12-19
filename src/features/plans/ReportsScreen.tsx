@@ -134,7 +134,7 @@ export function ReportsScreen() {
           </Card>
 
           {r.byCategory.length > 0 ? (
-            <Card className="mt-4 p-4">
+            <Card className="mt-3 p-4">
               <Text variant="overline" className="mb-3 text-ink-3">
                 Pengeluaran per kategori
               </Text>
@@ -160,7 +160,7 @@ export function ReportsScreen() {
           ) : null}
 
           {r.topMerchants.length > 0 ? (
-            <Card className="mt-4 p-4">
+            <Card className="mt-3 p-4">
               <Text variant="overline" className="mb-2 text-ink-3">
                 Merchant teratas
               </Text>

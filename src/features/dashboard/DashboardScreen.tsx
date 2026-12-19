@@ -83,7 +83,7 @@ export function DashboardScreen() {
   return (
     <Screen>
       <ScrollView
-        contentContainerClassName="px-[18px] pb-32"
+        contentContainerClassName="px-gutter pb-tab-end"
         refreshControl={
           <RefreshControl
             refreshing={false}
@@ -136,14 +136,15 @@ export function DashboardScreen() {
             <View className="mt-3 flex-row gap-2">
               <Button
                 label="Mulai hari ini"
+                size="sm"
                 onPress={() => void startNewCycle()}
-                className="min-h-[44px] flex-1"
+                className="flex-1"
               />
               <Button
                 label="Nanti"
                 variant="secondary"
+                size="sm"
                 onPress={() => void settings.set(SETTING_KEYS.salaryBannerDismissed, salary.id)}
-                className="min-h-[44px]"
               />
             </View>
           </Card>
@@ -173,7 +174,7 @@ export function DashboardScreen() {
               className="mt-2"
             />
           )}
-          <View className="mt-5 flex-row gap-2">
+          <View className="mt-6 flex-row gap-2">
             <QuickAction
               icon="transfer"
               label="Transfer"

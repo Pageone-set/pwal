@@ -65,7 +65,7 @@ export function AccountDetailScreen() {
 
   return (
     <Screen>
-      <View className="flex-row items-center justify-between px-[18px] pb-2 pt-2">
+      <View className="flex-row items-center justify-between px-gutter pb-2 pt-2">
         <IconButton icon="back" label="Kembali" onPress={() => router.back()} tone="plain" />
         <View className="flex-row gap-2">
           <IconButton icon="edit" label="Ubah akun" onPress={() => setEditing(true)} />
@@ -79,7 +79,7 @@ export function AccountDetailScreen() {
       <FlatList
         data={txs.data ?? []}
         keyExtractor={(t) => t.id}
-        contentContainerClassName="px-[18px] pb-24"
+        contentContainerClassName="px-gutter pb-stack-end"
         ListHeaderComponent={
           acc ? (
             <View className="pb-2">

@@ -17,7 +17,7 @@ export function FieldLabel({
   className?: string;
 }) {
   return (
-    <Text variant="overline" className={`mb-2 mt-4 text-ink-3 ${className}`}>
+    <Text variant="overline" className={`mb-2 mt-5 text-ink-3 ${className}`}>
       {children}
     </Text>
   );

@@ -49,7 +49,7 @@ export function AccountsScreen() {
 
   return (
     <Screen>
-      <ScrollView contentContainerClassName="px-[18px] pb-32">
+      <ScrollView contentContainerClassName="px-gutter pb-tab-end">
         <View className="flex-row items-center justify-between pb-4 pt-3">
           <Text variant="title" accessibilityRole="header">
             Akun
@@ -148,8 +148,8 @@ export function AccountsScreen() {
                       <Button
                         label="Sesuaikan"
                         variant="secondary"
+                        size="sm"
                         onPress={() => setAdjusting(a)}
-                        className="min-h-[40px] px-4"
                       />
                     </View>
                   </View>

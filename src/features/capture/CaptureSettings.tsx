@@ -178,7 +178,7 @@ function NotificationSheet({
         icon="bell"
         onPress={openNotificationAccessSettings}
         disabled={!notificationCaptureAvailable}
-        className="mt-5"
+        className="mt-6"
       />
       {!enabled ? (
         <Button
@@ -287,7 +287,7 @@ function GasSheet({
             await onSync();
           })
         }
-        className="mt-5"
+        className="mt-6"
       />
       {configured ? (
         <Button

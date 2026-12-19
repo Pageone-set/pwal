@@ -71,7 +71,7 @@ export function TransactionDetailScreen() {
 
   return (
     <Screen edges={['top', 'bottom']}>
-      <View className="flex-row items-center justify-between px-[18px] pb-2 pt-2">
+      <View className="flex-row items-center justify-between px-gutter pb-2 pt-2">
         <IconButton icon="back" label="Kembali" onPress={() => router.back()} tone="plain" />
         <Text variant="heading" className="font-bold text-[17px]" accessibilityRole="header">
           Detail transaksi
@@ -79,7 +79,7 @@ export function TransactionDetailScreen() {
         <View className="w-12" />
       </View>
       {q.loading ? (
-        <View className="px-[18px]">
+        <View className="px-gutter">
           <SkeletonList rows={3} />
         </View>
       ) : !t ? (
@@ -90,7 +90,7 @@ export function TransactionDetailScreen() {
         />
       ) : (
         <>
-          <ScrollView contentContainerClassName="px-[18px] pb-6">
+          <ScrollView contentContainerClassName="px-gutter pb-6">
             {(() => {
               const look = describeTx(t);
               return (
@@ -170,7 +170,7 @@ export function TransactionDetailScreen() {
               </Text>
             ) : null}
           </ScrollView>
-          <View className="flex-row gap-3 px-[18px] pb-2">
+          <View className="flex-row gap-3 px-gutter pb-2">
             <Button
               label="Hapus"
               icon="trash"
