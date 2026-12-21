@@ -171,8 +171,26 @@ function categoryOf(text: string, type: ParsedCapture['type']): string | null {
 
 // ─── Main ──────────────────────────────────────────────────────────────────
 
+/**
+ * Footer of a bank / e-wallet email: security tips ("Jangan berikan OTP…"), contact info,
+ * legal lines. They would trip IGNORE_RE / FAILED_RE and add stray amounts or provider
+ * names, so emails are cut at the first marker that comes after some content.
+ */
+const EMAIL_FOOTER_RE =
+  /\b(?:jangan (?:berikan|memberikan|bagikan|pernah)|demi keamanan|hati-hati (?:terhadap )?penipuan|waspada(?:lah)? (?:terhadap )?penipuan|hubungi (?:kami|call ?center|customer)|butuh bantuan|pusat bantuan|customer care|call center|email ini (?:dikirim|dibuat|merupakan)|this (?:e-?mail|message) (?:is|was)|do not reply|mohon (?:untuk )?tidak membalas|jangan membalas|unsubscribe|berhenti berlangganan|terdaftar dan diawasi|diawasi oleh otoritas jasa keuangan|peserta penjaminan lps|hak cipta|copyright)\b|©/i;
+const EMAIL_FOOTER_MIN_INDEX = 30;
+
+export function emailCore(text: string): string {
+  const re = new RegExp(EMAIL_FOOTER_RE.source, 'gi');
+  for (const m of text.matchAll(re)) {
+    if ((m.index ?? 0) >= EMAIL_FOOTER_MIN_INDEX) return text.slice(0, m.index).trim();
+  }
+  return text;
+}
+
 export function parseCapture(raw: RawCapture): ParsedCapture | null {
-  const text = normalize(`${raw.title}\n${raw.text}`);
+  const full = normalize(`${raw.title}\n${raw.text}`);
+  const text = raw.channel === 'EMAIL' ? emailCore(full) : full;
   if (!text || IGNORE_RE.test(text) || FAILED_RE.test(text)) return null;
 
   const amounts = amountsIn(text);

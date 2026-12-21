@@ -15,7 +15,7 @@ export interface ProviderInfo {
   packages: readonly string[];
   /** Words that name this provider inside another provider's message ("Top up ShopeePay"). */
   aliases: readonly string[];
-  /** Sender addresses for the Gmail bridge (used in gas-bridge/Code.gs too). */
+  /** Sender domains for the Gmail bridge (copy in gas-bridge/Code.gs PROVIDERS). */
   emailFrom: readonly string[];
 }
 
@@ -25,28 +25,28 @@ export const PROVIDERS: readonly ProviderInfo[] = [
     label: "Livin' by Mandiri",
     packages: ['id.bmri.livin'],
     aliases: ['livin', 'mandiri', 'bank mandiri'],
-    emailFrom: ['noreply.livin@bankmandiri.co.id'],
+    emailFrom: ['bankmandiri.co.id'],
   },
   {
     key: 'SEABANK',
     label: 'SeaBank',
     packages: ['id.co.bankbkemobile.digitalbank'],
     aliases: ['seabank', 'sea bank', 'bank seabank'],
-    emailFrom: ['no-reply@seabank.co.id'],
+    emailFrom: ['seabank.co.id'],
   },
   {
     key: 'SHOPEEPAY',
     label: 'ShopeePay',
     packages: ['com.shopee.id'],
     aliases: ['shopeepay', 'shopee pay', 'spay'],
-    emailFrom: ['info@mail.shopee.co.id'],
+    emailFrom: ['shopee.co.id'],
   },
   {
     key: 'DANA',
     label: 'DANA',
     packages: ['id.dana'],
     aliases: ['dana'],
-    emailFrom: ['no-reply@dana.id'],
+    emailFrom: ['dana.id'],
   },
 ];
 

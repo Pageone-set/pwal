@@ -10,13 +10,26 @@
  * Setup: see gas-bridge/README.md. Never commit the secret: it lives in Script Properties.
  */
 
-/** Keep in sync with src/services/capture/providers.ts (emailFrom). */
+/**
+ * Senders, matched by DOMAIN so the exact no-reply address does not matter.
+ * `extra` narrows noisy senders (Shopee also sends order / promo mail).
+ * Keep in sync with src/services/capture/providers.ts (emailFrom).
+ * Not sure what your bank sends from? Run `cekPengirim` and read the log.
+ */
 var PROVIDERS = [
-  { key: 'MANDIRI', from: ['noreply.livin@bankmandiri.co.id'] },
-  { key: 'SEABANK', from: ['no-reply@seabank.co.id'] },
-  { key: 'SHOPEEPAY', from: ['info@mail.shopee.co.id'] },
-  { key: 'DANA', from: ['no-reply@dana.id'] },
+  { key: 'MANDIRI', from: ['bankmandiri.co.id'], extra: '', hint: '(livin OR mandiri)' },
+  { key: 'SEABANK', from: ['seabank.co.id'], extra: '', hint: 'seabank' },
+  { key: 'SHOPEEPAY', from: ['shopee.co.id'], extra: '(ShopeePay OR SPayLater)', hint: 'shopeepay' },
+  { key: 'DANA', from: ['dana.id'], extra: '', hint: 'DANA' },
 ];
+
+/** Gmail search for one provider; never promotions or social. */
+function queryFor_(p, days) {
+  var from = '(' + p.from.map(function (f) { return 'from:' + f; }).join(' OR ') + ')';
+  return [from, p.extra, 'newer_than:' + days + 'd', '-category:promotions', '-category:social']
+    .filter(Boolean)
+    .join(' ');
+}
 
 var LABEL = 'pwal/processed';
 var INBOX_FILE = 'pwal_transactions_inbox.json';
@@ -57,6 +70,9 @@ function rotateSecret() {
 // ─── Collect ───────────────────────────────────────────────────────────────
 
 function collect() {
+  var props = PropertiesService.getScriptProperties();
+  // First run looks back 7 days, later runs 3 (overlap is harmless: ids are deduped).
+  var days = props.getProperty('PWAL_FIRST_RUN_DONE') ? 3 : 7;
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return;
   try {
@@ -68,7 +84,7 @@ function collect() {
     });
 
     PROVIDERS.forEach(function (p) {
-      var query = '(' + p.from.map(function (f) { return 'from:' + f; }).join(' OR ') + ') newer_than:3d -label:' + LABEL.replace('/', '-');
+      var query = queryFor_(p, days) + ' -label:' + LABEL.replace('/', '-');
       var threads = GmailApp.search(query, 0, 50);
       threads.forEach(function (thread) {
         thread.getMessages().forEach(function (m) {
@@ -94,6 +110,8 @@ function collect() {
       .slice(-MAX_ITEMS);
     inbox.generatedAt = Date.now();
     writeInbox_(inbox);
+    props.setProperty('PWAL_FIRST_RUN_DONE', '1');
+    Logger.log('Inbox: ' + inbox.items.length + ' email tersimpan.');
   } finally {
     lock.releaseLock();
   }
@@ -103,6 +121,46 @@ function plainText_(message) {
   var text = message.getPlainBody();
   if (!text) text = String(message.getBody() || '').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ');
   return text.replace(/&nbsp;/g, ' ').replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').trim();
+}
+
+// ─── Diagnostics (run from the editor) ─────────────────────────────────────
+
+/**
+ * Lists, per provider, the senders and subjects of the last 30 days, without the email body:
+ *  - "cocok"   = what collect() will read with the current PROVIDERS,
+ *  - "kandidat" = mail that mentions the bank by name, to discover the real sender domain.
+ */
+function cekPengirim() {
+  PROVIDERS.forEach(function (p) {
+    Logger.log('── ' + p.key + ' ──');
+    var matched = GmailApp.search(queryFor_(p, 30), 0, 5);
+    Logger.log('cocok: ' + matched.length + ' thread');
+    matched.forEach(function (t) {
+      var m = t.getMessages()[t.getMessageCount() - 1];
+      Logger.log('  ✓ ' + m.getFrom() + ' | ' + m.getSubject());
+    });
+    var senders = {};
+    GmailApp.search(p.hint + ' newer_than:30d -category:promotions', 0, 30).forEach(function (t) {
+      var from = t.getMessages()[0].getFrom();
+      senders[from] = (senders[from] || 0) + 1;
+    });
+    Object.keys(senders).forEach(function (f) {
+      Logger.log('  kandidat: ' + f + ' (' + senders[f] + ')');
+    });
+  });
+}
+
+/** Clears the processed label and the inbox file so the last 7 days are read again. */
+function bacaUlang() {
+  var label = GmailApp.getUserLabelByName(LABEL);
+  if (label) {
+    label.getThreads(0, 500).forEach(function (t) {
+      t.removeLabel(label);
+    });
+  }
+  writeInbox_({ version: 1, items: [] });
+  PropertiesService.getScriptProperties().deleteProperty('PWAL_FIRST_RUN_DONE');
+  collect();
 }
 
 // ─── Storage (a file this script created: drive.file scope only) ───────────

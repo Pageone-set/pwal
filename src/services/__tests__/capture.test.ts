@@ -195,7 +195,51 @@ const CASES: {
     from: 'DANA',
     to: 'SEABANK',
   },
+  {
+    // Footer security tips used to trip the OTP / "jangan berikan" filter.
+    name: 'email: Livin\' transfer with security footer',
+    raw: {
+      ...notif(
+        'MANDIRI',
+        'Transfer Berhasil',
+        'Halo SETYA, Transfer ke SEABANK berhasil. Nominal Rp 200.000,00 Biaya Admin Rp 0,00 ' +
+          'Jangan berikan PIN, OTP, atau password kepada siapa pun. Hubungi Mandiri Call 14000. ' +
+          'PT Bank Mandiri (Persero) Tbk terdaftar dan diawasi oleh Otoritas Jasa Keuangan. Saldo Rp 9.999.000',
+      ),
+      channel: 'EMAIL',
+    },
+    type: 'TRANSFER',
+    amount: 200_000,
+    from: 'MANDIRI',
+    to: 'SEABANK',
+  },
+  {
+    name: 'email: DANA payment, footer mentions pending + promo',
+    raw: {
+      ...notif(
+        'DANA',
+        'Pembayaran Berhasil',
+        'Pembayaran ke Kopi Kenangan sebesar Rp28.000 berhasil. ' +
+          'Butuh bantuan? Transaksi pending atau promo lainnya cek aplikasi DANA. © 2026 DANA',
+      ),
+      channel: 'EMAIL',
+    },
+    type: 'EXPENSE',
+    amount: 28_000,
+    merchant: 'Kopi Kenangan',
+  },
 ];
+
+describe('email footer', () => {
+  it('still drops an OTP email whose body is the OTP', () => {
+    expect(
+      parseCapture({
+        ...notif('MANDIRI', 'Kode OTP', 'Kode OTP kamu 123456 untuk transaksi Rp 50.000. Jangan berikan kode ini.'),
+        channel: 'EMAIL',
+      }),
+    ).toBeNull();
+  });
+});
 
 describe('parseCapture', () => {
   it.each(CASES)('$name', (c) => {
