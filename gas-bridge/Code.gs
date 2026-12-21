@@ -1,11 +1,10 @@
 /**
  * pwal Gmail bridge (Google Apps Script). Runs in YOUR Google account, never in the APK.
  *
- *  - Every 15 min `collect()` reads new bank / e-wallet emails, stores a small JSON inbox
- *    (subject + plain-text excerpt) in a Drive file this script created, and labels the
- *    thread `pwal/processed` so it is read once.
- *  - `doGet(e)` serves that inbox to the APK when `?key=` matches the secret.
- *    The APK parses the text itself (same parser as notifications).
+ *  - `doGet(e)` searches Gmail live for bank / e-wallet emails received since `?since=` and
+ *    returns subject + plain-text excerpt as JSON, only when `?key=` matches the secret.
+ *    The APK parses the text itself (same parser as notifications) and dedups by message id.
+ *  - No storage, no trigger, read-only Gmail: nothing is written to your Gmail or Drive.
  *
  * Setup: see gas-bridge/README.md. Never commit the secret: it lives in Script Properties.
  */
@@ -13,33 +12,25 @@
 /**
  * Senders, matched by DOMAIN so the exact no-reply address does not matter.
  * `extra` narrows noisy senders (Shopee also sends order / promo mail).
+ * `hint` finds candidate senders when nothing matches (see cekPengirim).
  * Keep in sync with src/services/capture/providers.ts (emailFrom).
- * Not sure what your bank sends from? Run `cekPengirim` and read the log.
  */
 var PROVIDERS = [
-  { key: 'MANDIRI', from: ['bankmandiri.co.id'], extra: '', hint: '(livin OR mandiri)' },
-  { key: 'SEABANK', from: ['seabank.co.id'], extra: '', hint: 'seabank' },
-  { key: 'SHOPEEPAY', from: ['shopee.co.id'], extra: '(ShopeePay OR SPayLater)', hint: 'shopeepay' },
-  { key: 'DANA', from: ['dana.id'], extra: '', hint: 'DANA' },
+  { key: 'MANDIRI', from: ['bankmandiri.co.id'], extra: '', hint: '(from:mandiri OR from:livin)' },
+  { key: 'SEABANK', from: ['seabank.co.id'], extra: '', hint: 'from:seabank' },
+  { key: 'SHOPEEPAY', from: ['shopee.co.id'], extra: '(ShopeePay OR SPayLater)', hint: 'from:shopee' },
+  { key: 'DANA', from: ['dana.id'], extra: '', hint: 'from:dana' },
 ];
 
-/** Gmail search for one provider; never promotions or social. */
-function queryFor_(p, days) {
-  var from = '(' + p.from.map(function (f) { return 'from:' + f; }).join(' OR ') + ')';
-  return [from, p.extra, 'newer_than:' + days + 'd', '-category:promotions', '-category:social']
-    .filter(Boolean)
-    .join(' ');
-}
-
-var LABEL = 'pwal/processed';
-var INBOX_FILE = 'pwal_transactions_inbox.json';
-var KEEP_DAYS = 30;
-var MAX_ITEMS = 400;
+var DAY_MS = 24 * 3600 * 1000;
+var FIRST_SYNC_DAYS = 7;
+var MAX_DAYS = 30;
+var MAX_THREADS = 40;
 var BODY_CHARS = 1500;
 
 // ─── Setup (run once from the editor) ──────────────────────────────────────
 
-/** Creates the secret (32 random bytes, hex) and the 15-minute trigger. Logs the secret ONCE. */
+/** Creates the secret (32 random bytes, hex) and removes old triggers. Logs the secret ONCE. */
 function setup() {
   var props = PropertiesService.getScriptProperties();
   var secret = props.getProperty('PWAL_SECRET');
@@ -54,10 +45,10 @@ function setup() {
       .join('');
     props.setProperty('PWAL_SECRET', secret);
   }
+  // Older versions polled every 15 min; this one reads Gmail on request.
   ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'collect') ScriptApp.deleteTrigger(t);
+    ScriptApp.deleteTrigger(t);
   });
-  ScriptApp.newTrigger('collect').timeBased().everyMinutes(15).create();
   Logger.log('Secret (salin ke pwal → Sync → Email bank): ' + secret);
 }
 
@@ -67,54 +58,36 @@ function rotateSecret() {
   setup();
 }
 
-// ─── Collect ───────────────────────────────────────────────────────────────
+// ─── Gmail ─────────────────────────────────────────────────────────────────
 
-function collect() {
-  var props = PropertiesService.getScriptProperties();
-  // First run looks back 7 days, later runs 3 (overlap is harmless: ids are deduped).
-  var days = props.getProperty('PWAL_FIRST_RUN_DONE') ? 3 : 7;
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(20000)) return;
-  try {
-    var label = GmailApp.getUserLabelByName(LABEL) || GmailApp.createLabel(LABEL);
-    var inbox = readInbox_();
-    var seen = {};
-    inbox.items.forEach(function (it) {
-      seen[it.id] = true;
-    });
+/** Gmail search for one provider; never promotions or social. */
+function queryFor_(p, days) {
+  var from = '(' + p.from.map(function (f) { return 'from:' + f; }).join(' OR ') + ')';
+  return [from, p.extra, 'newer_than:' + days + 'd', '-category:promotions', '-category:social']
+    .filter(Boolean)
+    .join(' ');
+}
 
-    PROVIDERS.forEach(function (p) {
-      var query = queryFor_(p, days) + ' -label:' + LABEL.replace('/', '-');
-      var threads = GmailApp.search(query, 0, 50);
-      threads.forEach(function (thread) {
-        thread.getMessages().forEach(function (m) {
-          var id = m.getId();
-          if (seen[id]) return;
-          seen[id] = true;
-          inbox.items.push({
-            id: id,
-            provider: p.key,
-            receivedAt: m.getDate().getTime(),
-            subject: String(m.getSubject() || '').slice(0, 300),
-            body: plainText_(m).slice(0, BODY_CHARS),
-          });
+/** Emails received at or after `fromMs`, oldest first. */
+function emailsSince_(fromMs) {
+  var days = Math.min(MAX_DAYS, Math.max(1, Math.ceil((Date.now() - fromMs) / DAY_MS) + 1));
+  var items = [];
+  PROVIDERS.forEach(function (p) {
+    GmailApp.search(queryFor_(p, days), 0, MAX_THREADS).forEach(function (thread) {
+      thread.getMessages().forEach(function (m) {
+        var at = m.getDate().getTime();
+        if (at < fromMs) return;
+        items.push({
+          id: m.getId(),
+          provider: p.key,
+          receivedAt: at,
+          subject: String(m.getSubject() || '').slice(0, 300),
+          body: plainText_(m).slice(0, BODY_CHARS),
         });
-        thread.addLabel(label);
       });
     });
-
-    var cutoff = Date.now() - KEEP_DAYS * 24 * 3600 * 1000;
-    inbox.items = inbox.items
-      .filter(function (it) { return it.receivedAt >= cutoff; })
-      .sort(function (a, b) { return a.receivedAt - b.receivedAt; })
-      .slice(-MAX_ITEMS);
-    inbox.generatedAt = Date.now();
-    writeInbox_(inbox);
-    props.setProperty('PWAL_FIRST_RUN_DONE', '1');
-    Logger.log('Inbox: ' + inbox.items.length + ' email tersimpan.');
-  } finally {
-    lock.releaseLock();
-  }
+  });
+  return items.sort(function (a, b) { return a.receivedAt - b.receivedAt; });
 }
 
 function plainText_(message) {
@@ -123,73 +96,41 @@ function plainText_(message) {
   return text.replace(/&nbsp;/g, ' ').replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').trim();
 }
 
-// ─── Diagnostics (run from the editor) ─────────────────────────────────────
+// ─── Diagnostics (run from the editor; logs sender + subject only, never the body) ──
 
 /**
- * Lists, per provider, the senders and subjects of the last 30 days, without the email body:
- *  - "cocok"   = what collect() will read with the current PROVIDERS,
- *  - "kandidat" = mail that mentions the bank by name, to discover the real sender domain.
+ *  - "cocok"    = what pwal will receive with the current PROVIDERS (last 30 days),
+ *  - "kandidat" = mail whose sender NAME looks like the bank, to discover the real domain.
  */
 function cekPengirim() {
   PROVIDERS.forEach(function (p) {
     Logger.log('── ' + p.key + ' ──');
-    var matched = GmailApp.search(queryFor_(p, 30), 0, 5);
+    var matched = GmailApp.search(queryFor_(p, MAX_DAYS), 0, 5);
     Logger.log('cocok: ' + matched.length + ' thread');
     matched.forEach(function (t) {
       var m = t.getMessages()[t.getMessageCount() - 1];
       Logger.log('  ✓ ' + m.getFrom() + ' | ' + m.getSubject());
     });
     var senders = {};
-    GmailApp.search(p.hint + ' newer_than:30d -category:promotions', 0, 30).forEach(function (t) {
+    GmailApp.search(p.hint + ' newer_than:90d', 0, 30).forEach(function (t) {
       var from = t.getMessages()[0].getFrom();
       senders[from] = (senders[from] || 0) + 1;
     });
-    Object.keys(senders).forEach(function (f) {
+    var names = Object.keys(senders);
+    if (!names.length) Logger.log('  (tidak ada email dari pengirim bernama ' + p.key + ' dalam 90 hari)');
+    names.forEach(function (f) {
       Logger.log('  kandidat: ' + f + ' (' + senders[f] + ')');
     });
   });
 }
 
-/** Clears the processed label and the inbox file so the last 7 days are read again. */
-function bacaUlang() {
-  var label = GmailApp.getUserLabelByName(LABEL);
-  if (label) {
-    label.getThreads(0, 500).forEach(function (t) {
-      t.removeLabel(label);
-    });
-  }
-  writeInbox_({ version: 1, items: [] });
-  PropertiesService.getScriptProperties().deleteProperty('PWAL_FIRST_RUN_DONE');
-  collect();
-}
-
-// ─── Storage (a file this script created: drive.file scope only) ───────────
-
-function inboxFile_() {
-  var props = PropertiesService.getScriptProperties();
-  var id = props.getProperty('PWAL_INBOX_FILE_ID');
-  if (id) {
-    try {
-      return DriveApp.getFileById(id);
-    } catch (e) {
-      // Deleted by the user: create again.
-    }
-  }
-  var file = DriveApp.createFile(INBOX_FILE, JSON.stringify({ version: 1, items: [] }), 'application/json');
-  props.setProperty('PWAL_INBOX_FILE_ID', file.getId());
-  return file;
-}
-
-function readInbox_() {
-  try {
-    var data = JSON.parse(inboxFile_().getBlob().getDataAsString());
-    if (data && Array.isArray(data.items)) return data;
-  } catch (e) {}
-  return { version: 1, items: [] };
-}
-
-function writeInbox_(inbox) {
-  inboxFile_().setContent(JSON.stringify(inbox));
+/** What the app would receive on its first sync: counts per provider + subjects. */
+function tes() {
+  var items = emailsSince_(Date.now() - FIRST_SYNC_DAYS * DAY_MS);
+  Logger.log(items.length + ' email dalam ' + FIRST_SYNC_DAYS + ' hari terakhir');
+  items.forEach(function (it) {
+    Logger.log('  ' + it.provider + ' | ' + new Date(it.receivedAt).toLocaleString() + ' | ' + it.subject);
+  });
 }
 
 // ─── Web App ───────────────────────────────────────────────────────────────
@@ -202,14 +143,9 @@ function doGet(e) {
 
   var since = Number((e.parameter && e.parameter.since) || 0) || 0;
   // Re-send a 1-day overlap so a slow email is not missed; the APK dedups by id.
-  var from = since ? since - 24 * 3600 * 1000 : 0;
-  var inbox = readInbox_();
-  return json_({
-    ok: true,
-    version: 1,
-    generatedAt: inbox.generatedAt || null,
-    items: inbox.items.filter(function (it) { return it.receivedAt >= from; }),
-  });
+  var from = since ? since - DAY_MS : Date.now() - FIRST_SYNC_DAYS * DAY_MS;
+  from = Math.max(from, Date.now() - MAX_DAYS * DAY_MS);
+  return json_({ ok: true, version: 1, generatedAt: Date.now(), items: emailsSince_(from) });
 }
 
 function safeEqual_(a, b) {

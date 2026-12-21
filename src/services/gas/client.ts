@@ -104,7 +104,7 @@ export function syncGasInbox(
   running = (async () => {
     const url = `${cfg.url}?key=${encodeURIComponent(cfg.secret)}${since ? `&since=${Math.floor(since)}` : ''}`;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20_000);
+    const timer = setTimeout(() => controller.abort(), 45_000);
     let res: Response;
     try {
       res = await fetch(url, {
