@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
-import { TextInput, View, type TextInputProps } from 'react-native';
+import { Animated, TextInput, View, type TextInputProps } from 'react-native';
 
 import { formatDigits, parseRupiahInput } from '@/lib/money';
 import { useTheme } from '@/theme/ThemeProvider';
 
+import { useGrow } from './motion';
 import { Text } from './Text';
 
 const INPUT =
@@ -67,14 +68,17 @@ export function MoneyField({
   );
 }
 
-/** Thin progress bar; tone by level. Width is a ratio 0..1 (clamped). */
+/** Thin progress bar that grows into place; tone by level. Width is a ratio 0..1 (clamped). */
 export function ProgressBar({
   ratio,
   tone = 'income',
+  delay = 0,
   className = '',
 }: {
   ratio: number;
-  tone?: 'income' | 'expense' | 'transfer' | 'pending' | 'ink';
+  tone?: 'income' | 'expense' | 'transfer' | 'pending' | 'ink' | 'accent';
+  /** Stagger for lists of bars (ms). */
+  delay?: number;
   className?: string;
 }) {
   const fill = {
@@ -83,15 +87,23 @@ export function ProgressBar({
     transfer: 'bg-transfer',
     pending: 'bg-pending',
     ink: 'bg-ink',
+    accent: 'bg-accent',
   }[tone];
   const pct = Math.round(Math.min(1, Math.max(0, ratio)) * 100);
+  const grow = useGrow(pct, delay);
   return (
     <View
       className={`h-2 overflow-hidden rounded-full bg-subtle ${className}`}
       accessibilityRole="progressbar"
       accessibilityValue={{ min: 0, max: 100, now: pct }}
     >
-      <View className={`h-2 rounded-full ${fill}`} style={{ width: `${pct}%` }} />
+      <Animated.View
+        style={{
+          width: grow.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] }),
+        }}
+      >
+        <View className={`h-2 rounded-full ${fill}`} />
+      </Animated.View>
     </View>
   );
 }

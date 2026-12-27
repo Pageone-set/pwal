@@ -1,16 +1,29 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Animated,
+  Easing,
+  ScrollView,
+  TextInput,
+  View,
+} from 'react-native';
 
 import {
+  Appear,
   Button,
   Card,
   Divider,
+  HoldButton,
   Icon,
   Pressable,
+  ProgressBar,
   SettingRow,
   Sheet,
   Text,
+  useAnimatedValue,
+  useReducedMotion,
   useToast,
 } from '@/components';
 import { receiptStats } from '@/db/repositories';
@@ -25,6 +38,7 @@ import {
   restoreBackup,
   runBackup,
   type BackupEntry,
+  type BackupStep,
 } from '@/services/backup/backup';
 import { BackupFormatError } from '@/services/backup/format';
 import { getBackupKey, MIN_PASSPHRASE, setupPassphrase } from '@/services/backup/keys';
@@ -45,6 +59,57 @@ const size = (n: number) =>
     ? `${(n / 1_048_576).toFixed(1).replace('.', ',')} MB`
     : `${Math.max(1, Math.round(n / 1024))} KB`;
 
+const STEP: Record<BackupStep | 'done', { ratio: number; label: string }> = {
+  prepare: { ratio: 0.15, label: 'Menyiapkan data…' },
+  encrypt: { ratio: 0.35, label: 'Mengenkripsi di HP…' },
+  upload: { ratio: 0.6, label: 'Mengunggah' },
+  cleanup: { ratio: 0.9, label: 'Merapikan versi lama…' },
+  done: { ratio: 1, label: 'Aman di Google Drive' },
+};
+
+/** Cloud tile with a coral ring that spins while a backup runs, then a check. */
+function CloudTile({ busy, done }: { busy: boolean; done: boolean }) {
+  const reduced = useReducedMotion();
+  const spin = useAnimatedValue(0);
+  useEffect(() => {
+    if (!busy || reduced) return;
+    spin.setValue(0);
+    const loop = Animated.loop(
+      Animated.timing(spin, {
+        toValue: 1,
+        duration: 800,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [busy, reduced, spin]);
+  return (
+    <View className="h-11 w-11 items-center justify-center rounded-full bg-subtle">
+      <Appear key={done ? 'done' : 'cloud'} duration={180}>
+        <Icon name={done ? 'check' : 'cloud'} size={22} color={done ? 'income' : 'ink'} />
+      </Appear>
+      {busy ? (
+        <Animated.View
+          style={{
+            position: 'absolute',
+            top: -3,
+            right: -3,
+            bottom: -3,
+            left: -3,
+            transform: [
+              { rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) },
+            ],
+          }}
+        >
+          <View className="flex-1 rounded-full border-2 border-transparent border-t-accent" />
+        </Animated.View>
+      ) : null}
+    </View>
+  );
+}
+
 /** "Cadangan Google Drive" card on the Sync tab. */
 export function BackupSettings() {
   const db = useSQLiteContext();
@@ -53,6 +118,7 @@ export function BackupSettings() {
   const [account, setAccount] = useState<GoogleAccount | null>(() => currentGoogleAccount());
   const [hasKey, setHasKey] = useState<boolean | null>(null);
   const [busy, setBusy] = useState<null | 'signin' | 'backup' | 'receipts'>(null);
+  const [step, setStep] = useState<{ at: BackupStep | 'done'; bytes?: number } | null>(null);
   const [passSheet, setPassSheet] = useState(false);
   const [restoreSheet, setRestoreSheet] = useState(false);
   const receipts = useDbQuery(receiptStats, [], ['transactions']).data;
@@ -83,7 +149,14 @@ export function BackupSettings() {
 
   const backupNow = () =>
     guard('backup', async () => {
-      await runBackup(db);
+      try {
+        await runBackup(db, (at, bytes) => setStep({ at, bytes }));
+      } catch (e) {
+        setStep(null);
+        throw e;
+      }
+      setStep({ at: 'done' });
+      setTimeout(() => setStep((s) => (s?.at === 'done' ? null : s)), 4000);
       haptic.success();
       toast({ message: 'Cadangan tersimpan di Google Drive.', tone: 'success' });
       if (await isOnWifi()) void syncReceipts(db).catch(() => undefined);
@@ -110,9 +183,7 @@ export function BackupSettings() {
     <>
       <Card className="p-5">
         <View className="flex-row items-center gap-3">
-          <View className="h-11 w-11 items-center justify-center rounded-[14px] bg-subtle">
-            <Icon name="cloud" size={22} />
-          </View>
+          <CloudTile busy={busy === 'backup'} done={step?.at === 'done'} />
           <View className="flex-1">
             <Text variant="body" className="font-semibold">
               Cadangan Google Drive
@@ -165,6 +236,19 @@ export function BackupSettings() {
                 </Text>
               ) : null}
             </View>
+
+            {step ? (
+              <Appear duration={180} style={{ marginTop: 16 }}>
+                <ProgressBar
+                  ratio={STEP[step.at].ratio}
+                  tone={step.at === 'done' ? 'income' : 'accent'}
+                />
+                <Text variant="caption" className="mt-1.5 text-ink-2">
+                  {STEP[step.at].label}
+                  {step.at === 'upload' && step.bytes ? ` ${size(step.bytes)}…` : ''}
+                </Text>
+              </Appear>
+            ) : null}
 
             {hasKey ? (
               <Button
@@ -375,6 +459,7 @@ function RestoreSheet({
   const [selected, setSelected] = useState<BackupEntry | null>(null);
   const [needPass, setNeedPass] = useState(false);
   const [pass, setPass] = useState('');
+  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const now = Date.now();
 
@@ -383,6 +468,7 @@ function RestoreSheet({
     setList(null);
     setError(null);
     setSelected(null);
+    setAsking(false);
     setNeedPass(false);
     setPass('');
     listBackups()
@@ -404,23 +490,6 @@ function RestoreSheet({
       })
       .finally(() => setBusy(false));
   };
-
-  const confirm = (entry: BackupEntry) =>
-    Alert.alert(
-      'Pulihkan cadangan ini?',
-      `Semua data di HP ini diganti dengan cadangan ${formatDayLabel(entry.createdAt, now).toLowerCase()} ${formatTime(entry.createdAt)}. Salinan data sekarang disimpan dulu di HP.`,
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Pulihkan',
-          style: 'destructive',
-          onPress: () => {
-            setSelected(entry);
-            restore(entry);
-          },
-        },
-      ],
-    );
 
   return (
     <Sheet
@@ -451,6 +520,41 @@ function RestoreSheet({
             className="mt-6"
           />
         </>
+      ) : asking && selected ? (
+        <Appear from={12}>
+          <Text variant="body" className="text-ink-2">
+            Semua data di HP ini diganti dengan cadangan{' '}
+            {formatDayLabel(selected.createdAt, now).toLowerCase()} {formatTime(selected.createdAt)}
+            . Salinan data sekarang disimpan dulu di HP.
+          </Text>
+          {error ? (
+            <Text variant="caption" className="mt-3 text-expense">
+              {error}
+            </Text>
+          ) : null}
+          {busy ? (
+            <View className="mt-6 min-h-[52px] flex-row items-center justify-center gap-3">
+              <ActivityIndicator />
+              <Text variant="body" className="text-ink-2">
+                Memulihkan…
+              </Text>
+            </View>
+          ) : (
+            <>
+              <HoldButton
+                label="Tahan 1 detik untuk memulihkan"
+                onConfirm={() => restore(selected)}
+                className="mt-6"
+              />
+              <Button
+                label="Batal"
+                variant="ghost"
+                onPress={() => setAsking(false)}
+                className="mt-2"
+              />
+            </>
+          )}
+        </Appear>
       ) : (
         <>
           <Text variant="caption" className="text-ink-3">
@@ -471,7 +575,11 @@ function RestoreSheet({
             {list?.map((b) => (
               <Pressable
                 key={b.id}
-                onPress={() => confirm(b)}
+                onPress={() => {
+                  setError(null);
+                  setSelected(b);
+                  setAsking(true);
+                }}
                 disabled={busy}
                 accessibilityRole="button"
                 className="min-h-[56px] flex-row items-center gap-3 border-b border-line py-3"
@@ -485,11 +593,7 @@ function RestoreSheet({
                     {size(b.size)} · skema v{b.schemaVersion}
                   </Text>
                 </View>
-                {busy && selected?.id === b.id ? (
-                  <ActivityIndicator />
-                ) : (
-                  <Icon name="chevron" size={18} color="ink-3" />
-                )}
+                <Icon name="chevron" size={18} color="ink-3" />
               </Pressable>
             ))}
           </ScrollView>

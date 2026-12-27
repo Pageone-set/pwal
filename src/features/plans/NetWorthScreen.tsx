@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
-import { View } from 'react-native';
+import { Animated, View } from 'react-native';
 
-import { AmountText, Card, Divider, SettingRow, SkeletonList, Text } from '@/components';
+import { AmountText, Card, Divider, SettingRow, SkeletonList, Text, useGrow } from '@/components';
 import { useSettings } from '@/features/shared/useSettings';
 import { MONTHS_SHORT } from '@/lib/dates';
 import { formatRupiah } from '@/lib/money';
@@ -39,15 +39,13 @@ function NetWorthChart({
               className="flex-1"
               style={{ height: hasNeg ? H * 2 : H, justifyContent: hasNeg ? 'center' : 'flex-end' }}
             >
-              <View
-                accessible
-                accessibilityLabel={`${MONTHS_SHORT[toJakartaDate(p.cycle_start).month]}: ${hidden ? 'disembunyikan' : formatRupiah(p.net)}`}
-                className={`rounded-md ${p.net < 0 ? 'bg-expense' : last ? 'bg-accent' : 'bg-ink'}`}
-                style={{
-                  height: h,
-                  opacity: last ? 1 : 0.75,
-                  transform: hasNeg ? [{ translateY: p.net < 0 ? h / 2 : -h / 2 }] : undefined,
-                }}
+              <Bar
+                height={h}
+                delay={i * 40}
+                shift={hasNeg ? (p.net < 0 ? 0.5 : -0.5) : 0}
+                label={`${MONTHS_SHORT[toJakartaDate(p.cycle_start).month]}: ${hidden ? 'disembunyikan' : formatRupiah(p.net)}`}
+                className={p.net < 0 ? 'bg-expense' : last ? 'bg-accent' : 'bg-ink'}
+                opacity={last ? 1 : 0.75}
               />
             </View>
           );
@@ -65,6 +63,34 @@ function NetWorthChart({
         ))}
       </View>
     </View>
+  );
+}
+
+/** Grows from the baseline, one after another. `shift` moves it above/below a middle axis. */
+function Bar({
+  height,
+  delay,
+  shift,
+  label,
+  className,
+  opacity,
+}: {
+  height: number;
+  delay: number;
+  shift: number;
+  label: string;
+  className: string;
+  opacity: number;
+}) {
+  const h = useGrow(height, delay);
+  return (
+    <Animated.View
+      accessible
+      accessibilityLabel={label}
+      style={{ height: h, opacity, transform: [{ translateY: Animated.multiply(h, shift) }] }}
+    >
+      <View className={`flex-1 rounded-md ${className}`} />
+    </Animated.View>
   );
 }
 

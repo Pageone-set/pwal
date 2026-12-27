@@ -10,7 +10,10 @@ import {
 import { AccessibilityInfo, Animated, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { motion } from '@/theme/tokens';
+
 import { Icon } from './Icon';
+import { isReducedMotion, move, useAnimatedValue } from './motion';
 import { Pressable } from './Pressable';
 import { Text } from './Text';
 
@@ -29,14 +32,15 @@ export const useToast = () => useContext(ToastContext);
 /** Snackbar above the tab bar. 4 s, or 6 s when it has an action (time to undo). */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<(ToastInput & { id: number }) | null>(null);
-  const y = useRef(new Animated.Value(0)).current;
+  const y = useAnimatedValue(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const insets = useSafeAreaInsets();
 
   const hide = useCallback(() => {
-    Animated.timing(y, { toValue: 0, duration: 180, useNativeDriver: true }).start(() =>
-      setToast(null),
-    );
+    move(y, 0, { curve: 'accelerate' }).start(({ finished }) => {
+      // A newer toast interrupts this one; don't remove it.
+      if (finished) setToast(null);
+    });
   }, [y]);
 
   const show = useCallback(
@@ -44,12 +48,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       clearTimeout(timer.current);
       setToast({ ...t, id: Date.now() });
       AccessibilityInfo.announceForAccessibility(t.message);
-      y.setValue(0);
-      Animated.spring(y, { toValue: 1, useNativeDriver: true, speed: 16, bounciness: 6 }).start();
       timer.current = setTimeout(hide, t.actionLabel ? 6000 : 4000);
     },
-    [hide, y],
+    [hide],
   );
+
+  // After the view is mounted, otherwise the first frames of the slide are lost.
+  const id = toast?.id;
+  useEffect(() => {
+    if (id === undefined) return;
+    y.setValue(0);
+    move(y, 1, { duration: motion.slow, curve: 'decelerate' }).start();
+  }, [id, y]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -66,7 +76,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             bottom: insets.bottom + 96,
             opacity: y,
             transform: [
-              { translateY: y.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) },
+              {
+                translateY: y.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [isReducedMotion() ? 0 : 80, 0],
+                }),
+              },
             ],
           }}
         >

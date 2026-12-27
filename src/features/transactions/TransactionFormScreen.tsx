@@ -1,10 +1,11 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Keyboard, ScrollView, TextInput, View } from 'react-native';
 
 import {
   AmountText,
+  Appear,
   Button,
   categoryIcon,
   Chip,
@@ -14,6 +15,7 @@ import {
   Pressable,
   Screen,
   Segmented,
+  settle,
   Text,
   useShake,
   useToast,
@@ -36,7 +38,7 @@ import { useAccounts, useCategories } from '@/features/shared/data';
 import { useSettings } from '@/features/shared/useSettings';
 import { validateTx, VALIDATION_MESSAGES } from '@/lib/balance';
 import { formatDate, shiftDays } from '@/lib/dates';
-import { formatDigits, parseRupiahInput } from '@/lib/money';
+import { formatDigits, formatRupiah, MAX_AMOUNT, parseRupiahInput } from '@/lib/money';
 import { startOfJakartaDay } from '@/lib/paydayCycle';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -114,7 +116,17 @@ export function TransactionFormScreen() {
   const [picker, setPicker] = useState<'from' | 'to' | null>(null);
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(!prefilled);
+  const [saved, setSaved] = useState(false);
+  const [limitHit, setLimitHit] = useState(false);
   const [shakeX, shake] = useShake();
+  const limitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(limitTimer.current), []);
+  const rejectDigit = () => {
+    shake();
+    setLimitHit(true);
+    clearTimeout(limitTimer.current);
+    limitTimer.current = setTimeout(() => setLimitHit(false), 2000);
+  };
 
   const categories = useCategories(type === 'INCOME' ? 'INCOME' : 'EXPENSE').data ?? [];
 
@@ -207,6 +219,7 @@ export function TransactionFormScreen() {
   const problem = validateTx(input);
 
   const save = async () => {
+    if (saving || saved) return;
     if (problem) {
       haptic.warning();
       if (problem === 'amount_zero') shake();
@@ -249,6 +262,9 @@ export function TransactionFormScreen() {
           onAction: () => void deleteTransaction(db, id),
         });
       }
+      // Let the button show "Tersimpan" before the form slides away.
+      setSaved(true);
+      await settle(450);
       router.back();
     } catch (e) {
       haptic.warning();
@@ -282,16 +298,18 @@ export function TransactionFormScreen() {
 
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="px-gutter pb-6">
         {receiptUri ? (
-          <View className="mb-4 flex-row items-center gap-3 rounded-2xl border border-line bg-surface p-3">
-            <Image
-              source={{ uri: receiptUri }}
-              className="h-14 w-14 rounded-xl bg-subtle"
-              accessibilityIgnoresInvertColors
-            />
-            <Text variant="caption" className="flex-1 text-ink-2">
-              Struk tersimpan di HP. Nominal & merchant diisi otomatis; cek lagi sebelum simpan.
-            </Text>
-          </View>
+          <Appear from={40}>
+            <View className="mb-4 flex-row items-center gap-3 rounded-2xl border border-line bg-surface p-3">
+              <Image
+                source={{ uri: receiptUri }}
+                className="h-14 w-14 rounded-xl bg-subtle"
+                accessibilityIgnoresInvertColors
+              />
+              <Text variant="caption" className="flex-1 text-ink-2">
+                Struk tersimpan di HP. Nominal & merchant diisi otomatis; cek lagi sebelum simpan.
+              </Text>
+            </View>
+          </Appear>
         ) : null}
         {!editId ? (
           <Segmented options={TYPES} value={type} onChange={setType} />
@@ -310,7 +328,8 @@ export function TransactionFormScreen() {
           }}
           accessibilityRole="button"
           accessibilityLabel="Ubah nominal"
-          className="items-center py-6"
+          pressDim={1}
+          className="items-center pb-3 pt-6"
         >
           <Text variant="overline" className="text-ink-3">
             Nominal
@@ -320,10 +339,20 @@ export function TransactionFormScreen() {
               value={type === 'EXPENSE' ? -amount : amount}
               sign={amount === 0 || type === 'TRANSFER' ? 'never' : 'always'}
               variant="display"
-              tone={amount === 0 ? 'muted' : tone}
+              tone={limitHit ? 'expense' : amount === 0 ? 'muted' : tone}
+              fadeKey={type}
               className="mt-1 text-[40px] leading-[48px]"
             />
           </Animated.View>
+          <View className="h-5 justify-center">
+            {limitHit ? (
+              <Appear duration={160}>
+                <Text variant="caption" className="font-semibold text-expense">
+                  Maksimal {formatRupiah(MAX_AMOUNT)}
+                </Text>
+              </Appear>
+            ) : null}
+          </View>
         </Pressable>
 
         {/* Accounts */}
@@ -441,12 +470,15 @@ export function TransactionFormScreen() {
 
       {/* Bottom: keypad + save */}
       <View className="border-t border-line bg-canvas px-gutter pb-2 pt-2">
-        {keypad && loaded ? <Keypad value={amount} onChange={setAmount} onReject={shake} /> : null}
+        {keypad && loaded ? (
+          <Keypad value={amount} onChange={setAmount} onReject={rejectDigit} />
+        ) : null}
         <Button
           label={pendingId ? 'Setujui' : editId ? 'Simpan perubahan' : 'Simpan'}
           icon="check"
           onPress={() => void save()}
           loading={saving}
+          done={saved ? (pendingId ? 'Disetujui' : 'Tersimpan') : null}
           disabled={!loaded}
           className="mx-1 mt-2"
         />

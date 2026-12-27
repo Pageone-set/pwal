@@ -10,7 +10,7 @@ import {
 
 import type { CaptureSource, PendingTransactionRow } from '../schema';
 import { notifyDataChanged } from './events';
-import { insertTransactionTxn, TxError, type TxInput } from './transactions';
+import { deleteTransactionTxn, insertTransactionTxn, TxError, type TxInput } from './transactions';
 
 export interface PendingView extends PendingTransactionRow {
   account_name: string | null;
@@ -282,4 +282,24 @@ export async function reopenPending(db: SQLiteDatabase, id: string): Promise<voi
     [id],
   );
   notifyDataChanged('inbox');
+}
+
+/**
+ * Undo of an approval: removes the transaction it created (balances included) and puts the
+ * capture back in the inbox, in one SQL transaction.
+ */
+export async function undoApprove(db: SQLiteDatabase, id: string): Promise<void> {
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    const p = await txn.getFirstAsync<PendingTransactionRow>(
+      "SELECT * FROM pending_transactions WHERE id = ? AND status = 'APPROVED'",
+      [id],
+    );
+    if (!p?.matched_transaction_id) throw new TxError('Persetujuan ini tidak bisa diurungkan.');
+    await deleteTransactionTxn(txn, p.matched_transaction_id);
+    await txn.runAsync(
+      "UPDATE pending_transactions SET status = 'PENDING', resolved_at = NULL WHERE id = ?",
+      [id],
+    );
+  });
+  notifyDataChanged('inbox', 'transactions', 'accounts', 'plans');
 }

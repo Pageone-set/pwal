@@ -68,30 +68,42 @@ async function schemaVersion(db: SQLiteDatabase): Promise<number> {
 
 const stamp = (t: number) => new Date(t).toISOString().replace(/[:.]/g, '-');
 
+/** Real steps, reported as each one starts (Drive uploads give no byte progress). */
+export type BackupStep = 'prepare' | 'encrypt' | 'upload' | 'cleanup';
+
 let running: Promise<BackupEntry> | null = null;
 
 /** Single-flight: a manual tap during an automatic run joins it. */
-export function runBackup(db: SQLiteDatabase): Promise<BackupEntry> {
-  running ??= doBackup(db).finally(() => {
+export function runBackup(
+  db: SQLiteDatabase,
+  onStep: (step: BackupStep, bytes?: number) => void = () => undefined,
+): Promise<BackupEntry> {
+  running ??= doBackup(db, onStep).finally(() => {
     running = null;
   });
   return running;
 }
 
-async function doBackup(db: SQLiteDatabase): Promise<BackupEntry> {
+async function doBackup(
+  db: SQLiteDatabase,
+  onStep: (step: BackupStep, bytes?: number) => void,
+): Promise<BackupEntry> {
   const key = await getBackupKey();
   if (!key) throw new NeedPassphraseError('Buat passphrase cadangan dulu.');
 
+  onStep('prepare');
   await prepareDatabaseForBackup(db);
   const version = await schemaVersion(db);
   const image = toRollbackHeader(await db.serializeAsync());
   const createdAt = Date.now();
+  onStep('encrypt');
   const file = await sealBackup(
     image,
     { kind: 'db', schemaVersion: version, createdAt, kdf: key.kdf },
     await aesSealer(key.raw),
     sha256Bytes,
   );
+  onStep('upload', file.length);
   const id = await uploadAppFile(`pwal-${stamp(createdAt)}.pwbk`, file, {
     kind: 'db',
     schema: String(version),
@@ -99,6 +111,7 @@ async function doBackup(db: SQLiteDatabase): Promise<BackupEntry> {
   });
   await setSetting(db, SETTING_KEYS.lastDbBackupAt, String(createdAt));
 
+  onStep('cleanup');
   // Rotation: newest first; failures here must not fail the backup that just succeeded.
   try {
     const all = await listAppFiles('db');

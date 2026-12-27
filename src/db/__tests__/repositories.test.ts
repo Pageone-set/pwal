@@ -15,6 +15,7 @@ import { LATEST_SCHEMA_VERSION, runMigrations } from '../migrations';
 import {
   adjustBalance,
   approvePending,
+  undoApprove,
   createAccount,
   createTransaction,
   deleteTransaction,
@@ -250,6 +251,15 @@ describe('transactions repository', () => {
     expect(tx).toHaveLength(1);
     expect(tx[0]?.external_id).toBe('ext-1');
     expect(tx[0]?.source).toBe('NOTIF_LISTENER');
+
+    // Undo: balance back, transaction gone, capture open again and approvable.
+    await undoApprove(db, p.id);
+    expect((await bal(db))[ACCOUNT_IDS.dana]).toBe(0);
+    expect(await listTransactions(db)).toHaveLength(0);
+    expect((await listInbox(db)).map((x) => [x.id, x.status])).toEqual([[p.id, 'PENDING']]);
+    await expect(undoApprove(db, p.id)).rejects.toThrow('tidak bisa diurungkan');
+    await approvePending(db, p.id);
+    expect((await bal(db))[ACCOUNT_IDS.dana]).toBe(-15_000);
   });
 
   it('search escapes LIKE wildcards', async () => {

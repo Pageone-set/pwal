@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { ActivityIndicator, Animated, Switch as RNSwitch, View } from 'react-native';
+import { ActivityIndicator, Animated, View } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 
 import { haptic } from '@/features/shared/haptics';
@@ -7,6 +7,7 @@ import { useTheme } from '@/theme/ThemeProvider';
 import type { ColorToken } from '@/theme/tokens';
 
 import { Icon, type IconName } from './Icon';
+import { isReducedMotion, move, useAnimatedValue, useWidth } from './motion';
 import { Pressable } from './Pressable';
 import { Text } from './Text';
 
@@ -79,6 +80,8 @@ interface ButtonProps {
   icon?: IconName;
   disabled?: boolean;
   loading?: boolean;
+  /** Success state: the button turns emerald with a check and this label. */
+  done?: string | null;
   className?: string;
 }
 
@@ -90,16 +93,21 @@ export function Button({
   icon,
   disabled,
   loading,
+  done,
   className = '',
 }: ButtonProps) {
   const s = BTN[variant];
   const { colors } = useTheme();
+  const ok = useAnimatedValue(0);
+  useEffect(() => {
+    move(ok, done ? 1 : 0).start();
+  }, [done, ok]);
   return (
     <Pressable
       onPress={onPress}
-      disabled={disabled || loading}
+      disabled={disabled || loading || !!done}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={done ?? label}
       accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
       className={`flex-row items-center justify-center rounded-full ${
         size === 'sm'
@@ -107,7 +115,26 @@ export function Button({
           : `min-h-[52px] gap-2 ${variant === 'ghost' ? 'px-3' : 'px-6'}`
       } ${s.box} ${disabled ? 'opacity-40' : ''} ${className}`}
     >
-      {loading ? (
+      {done !== undefined ? (
+        <Animated.View
+          pointerEvents="none"
+          style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, opacity: ok }}
+        >
+          <View className="flex-1 rounded-full bg-income" />
+        </Animated.View>
+      ) : null}
+      {done ? (
+        <>
+          <Icon name="check" size={20} color="on-primary" strokeWidth={2.6} />
+          <Text
+            variant="body"
+            numberOfLines={1}
+            className="font-semibold text-[15px] text-on-primary"
+          >
+            {done}
+          </Text>
+        </>
+      ) : loading ? (
         <ActivityIndicator color={colors[s.icon]} />
       ) : (
         <>
@@ -154,17 +181,18 @@ export function IconButton({
   );
 }
 
-/** Count badge that pops (scale 0.6 → 1, spring) when the number changes. */
+/** Count badge that pops (1 → 1.35 → 1, 260 ms) when the number changes. */
 export function Badge({ count, className = '' }: { count: number; className?: string }) {
-  const scale = useRef(new Animated.Value(1)).current;
+  const scale = useAnimatedValue(1);
+  const prev = useRef(count);
   useEffect(() => {
-    scale.setValue(0.6);
-    Animated.spring(scale, {
-      toValue: 1,
-      useNativeDriver: true,
-      speed: 18,
-      bounciness: 12,
-    }).start();
+    if (prev.current === count) return;
+    prev.current = count;
+    if (isReducedMotion()) return;
+    Animated.sequence([
+      move(scale, 1.35, { duration: 100 }),
+      move(scale, 1, { duration: 160, curve: 'spring' }),
+    ]).start();
   }, [count, scale]);
   if (count <= 0) return null;
   return (
@@ -236,8 +264,42 @@ export function Segmented<T extends string>({
   value: T;
   onChange: (v: T) => void;
 }) {
+  const [width, onWidth] = useWidth();
+  const item = width > 8 ? (width - 8) / options.length : 0; // p-1 on both sides
+  const index = Math.max(
+    0,
+    options.findIndex((o) => o.value === value),
+  );
+  const x = useAnimatedValue(0);
+  const placed = useRef(false);
+  useEffect(() => {
+    if (!item) return;
+    // First layout: put it in place, slide only on later changes.
+    if (placed.current) move(x, index * item).start();
+    else x.setValue(index * item);
+    placed.current = true;
+  }, [index, item, x]);
   return (
-    <View className="flex-row rounded-full bg-subtle p-1" accessibilityRole="tablist">
+    <View
+      onLayout={onWidth}
+      className="flex-row rounded-full bg-subtle p-1"
+      accessibilityRole="tablist"
+    >
+      {item ? (
+        <Animated.View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 4,
+            bottom: 4,
+            left: 4,
+            width: item,
+            transform: [{ translateX: x }],
+          }}
+        >
+          <View className="flex-1 rounded-full bg-surface" />
+        </Animated.View>
+      ) : null}
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -250,7 +312,7 @@ export function Segmented<T extends string>({
             }}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
-            className={`min-h-[40px] flex-1 items-center justify-center rounded-full ${active ? 'bg-surface' : ''}`}
+            className={`min-h-[40px] flex-1 items-center justify-center rounded-full ${active && !item ? 'bg-surface' : ''}`}
           >
             <Text
               variant="caption"
@@ -265,6 +327,7 @@ export function Segmented<T extends string>({
   );
 }
 
+/** Switch: the knob overshoots slightly (240 ms spring) while the track color crossfades. */
 export function Switch({
   value,
   onChange,
@@ -274,18 +337,51 @@ export function Switch({
   onChange: (v: boolean) => void;
   label: string;
 }) {
-  const { colors } = useTheme();
   return (
-    <RNSwitch
-      value={value}
-      onValueChange={(v) => {
+    <Pressable
+      onPress={() => {
         haptic.select();
-        onChange(v);
+        onChange(!value);
       }}
+      pressScale={1}
+      pressDim={1}
+      hitSlop={8}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value }}
       accessibilityLabel={label}
-      trackColor={{ false: colors['ink-3'], true: colors.primary }}
-      thumbColor={colors.surface}
-    />
+    >
+      <SwitchTrack value={value} />
+    </Pressable>
+  );
+}
+
+function SwitchTrack({ value }: { value: boolean }) {
+  const knob = useAnimatedValue(value ? 1 : 0);
+  const track = useAnimatedValue(value ? 1 : 0);
+  useEffect(() => {
+    move(knob, value ? 1 : 0, { duration: 240, curve: 'spring' }).start();
+    move(track, value ? 1 : 0).start();
+  }, [value, knob, track]);
+  return (
+    <View className="h-8 w-[52px] overflow-hidden rounded-full bg-ink-3">
+      <Animated.View
+        style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, opacity: track }}
+      >
+        <View className="flex-1 bg-primary" />
+      </Animated.View>
+      <Animated.View
+        style={{
+          position: 'absolute',
+          top: 4,
+          left: 4,
+          transform: [
+            { translateX: knob.interpolate({ inputRange: [0, 1], outputRange: [0, 20] }) },
+          ],
+        }}
+      >
+        <View className="h-6 w-6 rounded-full bg-surface" />
+      </Animated.View>
+    </View>
   );
 }
 
@@ -332,12 +428,15 @@ export function SettingRow({
   subtitle,
   right,
   onPress,
+  toggle,
 }: {
   icon: IconName;
   title: string;
   subtitle?: string;
   right?: ReactNode;
   onPress?: () => void;
+  /** Switch row: tapping anywhere on the row flips it. */
+  toggle?: { value: boolean; onChange: (v: boolean) => void };
 }) {
   const body = (
     <View className="min-h-[64px] flex-row items-center gap-3 px-4 py-3">
@@ -352,11 +451,28 @@ export function SettingRow({
           </Text>
         ) : null}
       </View>
+      {toggle ? <SwitchTrack value={toggle.value} /> : null}
       {right ?? (onPress ? <Icon name="chevron" size={18} color="ink-3" /> : null)}
     </View>
   );
+  if (toggle)
+    return (
+      <Pressable
+        onPress={() => {
+          haptic.select();
+          toggle.onChange(!toggle.value);
+        }}
+        pressScale={1}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: toggle.value }}
+        accessibilityLabel={title}
+        accessibilityHint={subtitle}
+      >
+        {body}
+      </Pressable>
+    );
   return onPress ? (
-    <Pressable onPress={onPress} pressScale={0.99} accessibilityRole="button">
+    <Pressable onPress={onPress} pressScale={0.98} accessibilityRole="button">
       {body}
     </Pressable>
   ) : (
@@ -413,8 +529,9 @@ export function ErrorState({ onRetry }: { onRetry: () => void }) {
 
 /** Pulsing placeholder block for loading states. */
 export function Skeleton({ className = '' }: { className?: string }) {
-  const o = useRef(new Animated.Value(0.5)).current;
+  const o = useAnimatedValue(0.5);
   useEffect(() => {
+    if (isReducedMotion()) return;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(o, { toValue: 1, duration: 700, useNativeDriver: true }),

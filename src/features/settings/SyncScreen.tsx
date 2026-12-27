@@ -9,7 +9,6 @@ import {
   Screen,
   Segmented,
   SettingRow,
-  Switch,
   Text,
   useToast,
 } from '@/components';
@@ -93,13 +92,7 @@ export function SyncScreen() {
             icon="bell"
             title="Pengingat"
             subtitle="Tagihan H-3 & hari H, anggaran 80% & 100%"
-            right={
-              <Switch
-                value={s.remindersEnabled}
-                onChange={(v) => void toggleReminders(v)}
-                label="Pengingat"
-              />
-            }
+            toggle={{ value: s.remindersEnabled, onChange: (v) => void toggleReminders(v) }}
           />
         </Group>
 
@@ -108,39 +101,27 @@ export function SyncScreen() {
             icon="fingerprint"
             title="Kunci aplikasi"
             subtitle="Sidik jari/PIN saat dibuka dan setelah 1 menit di latar belakang"
-            right={
-              <Switch
-                value={s.biometricEnabled}
-                onChange={(v) => void toggleLock(v)}
-                label="Kunci aplikasi"
-              />
-            }
+            toggle={{ value: s.biometricEnabled, onChange: (v) => void toggleLock(v) }}
           />
           <Divider inset={68} />
           <SettingRow
             icon="shield"
             title="Blokir tangkapan layar"
             subtitle="Saldo tidak terlihat di layar aplikasi terbaru"
-            right={
-              <Switch
-                value={s.screenSecure}
-                onChange={(v) => void s.set(SETTING_KEYS.screenSecure, v ? '1' : '0')}
-                label="Blokir tangkapan layar"
-              />
-            }
+            toggle={{
+              value: s.screenSecure,
+              onChange: (v) => void s.set(SETTING_KEYS.screenSecure, v ? '1' : '0'),
+            }}
           />
           <Divider inset={68} />
           <SettingRow
             icon="eyeOff"
             title="Sembunyikan nominal"
             subtitle="Tampilkan Rp •••••• di semua layar"
-            right={
-              <Switch
-                value={s.hideAmounts}
-                onChange={(v) => void s.set(SETTING_KEYS.hideAmounts, v ? '1' : '0')}
-                label="Sembunyikan nominal"
-              />
-            }
+            toggle={{
+              value: s.hideAmounts,
+              onChange: (v) => void s.set(SETTING_KEYS.hideAmounts, v ? '1' : '0'),
+            }}
           />
         </Group>
 
@@ -170,13 +151,10 @@ export function SyncScreen() {
             icon="calendar"
             title="Geser akhir pekan ke Jumat"
             subtitle="Gajian jatuh Sabtu/Minggu → siklus mulai Jumat"
-            right={
-              <Switch
-                value={s.autoShiftWeekend}
-                onChange={(v) => void s.set(SETTING_KEYS.autoShiftWeekend, v ? '1' : '0')}
-                label="Geser akhir pekan ke Jumat"
-              />
-            }
+            toggle={{
+              value: s.autoShiftWeekend,
+              onChange: (v) => void s.set(SETTING_KEYS.autoShiftWeekend, v ? '1' : '0'),
+            }}
           />
         </Group>
 

@@ -1,9 +1,10 @@
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as ScreenCapture from 'expo-screen-capture';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { AppState, View } from 'react-native';
+import { Animated, AppState, View } from 'react-native';
 
-import { Button, Icon, Text } from '@/components';
+import { Button, Icon, Text, useShake } from '@/components';
+import { haptic } from '@/features/shared/haptics';
 import { useSettings } from '@/features/shared/useSettings';
 
 /** Relock after this long in the background (docs/05-security.md T1). */
@@ -36,6 +37,9 @@ export function AppLock({ children }: { children: ReactNode }) {
   const [locked, setLocked] = useState(true);
   const [fails, setFails] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [shakeX, shake] = useShake();
+  const shakeRef = useRef(shake);
+  shakeRef.current = shake;
   const backgroundAt = useRef<number | null>(null);
   const prompted = useRef(false);
 
@@ -56,6 +60,8 @@ export function AppLock({ children }: { children: ReactNode }) {
         setFails(0);
       } else {
         setFails((n) => n + 1);
+        haptic.warning();
+        shakeRef.current();
       }
     } finally {
       setBusy(false);
@@ -103,16 +109,20 @@ export function AppLock({ children }: { children: ReactNode }) {
           className="absolute inset-0 items-center justify-center bg-hero px-8"
           accessibilityViewIsModal
         >
-          <View className="mb-6 h-20 w-20 items-center justify-center rounded-full bg-on-hero/10">
-            <Icon name="lock" size={32} color="on-hero" />
-          </View>
+          <Animated.View style={{ transform: [{ translateX: shakeX }] }}>
+            <View className="mb-6 h-20 w-20 items-center justify-center rounded-full bg-on-hero/10">
+              <Icon name="lock" size={32} color="on-hero" />
+            </View>
+          </Animated.View>
           <Text variant="title" className="text-center text-on-hero">
             pwal terkunci
           </Text>
           <Text variant="body" className="mt-2 text-center text-on-hero/70">
             {fails >= MAX_FAILS
               ? 'Terlalu banyak percobaan. Tunggu sebentar, lalu buka dengan PIN atau pola HP.'
-              : 'Buka dengan sidik jari atau PIN HP untuk melihat keuanganmu.'}
+              : fails > 0
+                ? 'Belum terbuka. Coba lagi dengan sidik jari atau PIN HP.'
+                : 'Buka dengan sidik jari atau PIN HP untuk melihat keuanganmu.'}
           </Text>
           <Button
             label="Buka kunci"

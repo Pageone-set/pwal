@@ -139,7 +139,7 @@ export function ReportsScreen() {
                 Pengeluaran per kategori
               </Text>
               <View className="gap-3">
-                {r.byCategory.slice(0, 8).map((c) => (
+                {r.byCategory.slice(0, 8).map((c, i) => (
                   <View key={c.name}>
                     <View className="flex-row justify-between">
                       <Text variant="caption" className="text-ink-2">
@@ -152,7 +152,12 @@ export function ReportsScreen() {
                         hidden={hideAmounts}
                       />
                     </View>
-                    <ProgressBar ratio={c.total / maxCat} tone="ink" className="mt-1.5" />
+                    <ProgressBar
+                      ratio={c.total / maxCat}
+                      tone="ink"
+                      delay={i * 40}
+                      className="mt-1.5"
+                    />
                   </View>
                 ))}
               </View>

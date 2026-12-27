@@ -1,10 +1,11 @@
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 
 import {
   AmountText,
+  Appear,
   Badge,
   Button,
   Card,
@@ -14,6 +15,7 @@ import {
   IconButton,
   IconTile,
   Pressable,
+  ProgressBar,
   Screen,
   SectionHeader,
   Skeleton,
@@ -59,6 +61,8 @@ export function DashboardScreen() {
     [accounts.data],
   );
   const s = summary.data;
+  // Balances often change while another tab or the form is on top: count when we're back.
+  const focused = useIsFocused();
 
   const toggleHidden = () => {
     haptic.select();
@@ -121,33 +125,35 @@ export function DashboardScreen() {
 
         {/* Salary banner */}
         {salary ? (
-          <Card className="mb-4 border-income/30 bg-income-bg p-4">
-            <View className="flex-row gap-3">
-              <IconTile icon="briefcase" tone="income" size={40} />
-              <View className="flex-1">
-                <Text variant="body" className="font-bold text-income">
-                  Gaji sudah masuk!
-                </Text>
-                <Text variant="caption" className="mt-0.5 text-ink-2">
-                  Mulai siklus bulan baru hari ini? Statistik akan dihitung dari hari ini.
-                </Text>
+          <Appear from={-24}>
+            <Card className="mb-4 border-income/30 bg-income-bg p-4">
+              <View className="flex-row gap-3">
+                <IconTile icon="briefcase" tone="income" size={40} />
+                <View className="flex-1">
+                  <Text variant="body" className="font-bold text-income">
+                    Gaji sudah masuk!
+                  </Text>
+                  <Text variant="caption" className="mt-0.5 text-ink-2">
+                    Mulai siklus bulan baru hari ini? Statistik akan dihitung dari hari ini.
+                  </Text>
+                </View>
               </View>
-            </View>
-            <View className="mt-3 flex-row gap-2">
-              <Button
-                label="Mulai hari ini"
-                size="sm"
-                onPress={() => void startNewCycle()}
-                className="flex-1"
-              />
-              <Button
-                label="Nanti"
-                variant="secondary"
-                size="sm"
-                onPress={() => void settings.set(SETTING_KEYS.salaryBannerDismissed, salary.id)}
-              />
-            </View>
-          </Card>
+              <View className="mt-3 flex-row gap-2">
+                <Button
+                  label="Mulai hari ini"
+                  size="sm"
+                  onPress={() => void startNewCycle()}
+                  className="flex-1"
+                />
+                <Button
+                  label="Nanti"
+                  variant="secondary"
+                  size="sm"
+                  onPress={() => void settings.set(SETTING_KEYS.salaryBannerDismissed, salary.id)}
+                />
+              </View>
+            </Card>
+          </Appear>
         ) : null}
 
         {/* Hero */}
@@ -157,9 +163,11 @@ export function DashboardScreen() {
               Saldo bersih · semua akun
             </Text>
             <View className="rounded-full bg-on-hero/10 px-3 py-1">
-              <Text variant="caption" className="text-on-hero">
-                {formatCycleLabel(summary.cycle)}
-              </Text>
+              <Appear key={summary.cycle.start}>
+                <Text variant="caption" className="text-on-hero">
+                  {formatCycleLabel(summary.cycle)}
+                </Text>
+              </Appear>
             </View>
           </View>
           {accounts.loading ? (
@@ -171,10 +179,14 @@ export function DashboardScreen() {
               tone="on-hero"
               hidden={hidden}
               animate
+              active={focused}
               className="mt-2"
             />
           )}
-          <View className="mt-6 flex-row gap-2">
+          <View className="mt-1 h-7">
+            {accounts.data ? <BalanceDelta total={total} active={focused} hidden={hidden} /> : null}
+          </View>
+          <View className="mt-3 flex-row gap-2">
             <QuickAction
               icon="transfer"
               label="Transfer"
@@ -205,12 +217,7 @@ export function DashboardScreen() {
             className="mt-3"
             accessibilityLabel={`${Math.round(spentRatio(s) * 100)} persen pemasukan sudah terpakai`}
           >
-            <View className="h-2 overflow-hidden rounded-full bg-subtle">
-              <View
-                className="h-2 rounded-full bg-expense"
-                style={{ width: `${Math.round(spentRatio(s) * 100)}%` }}
-              />
-            </View>
+            <ProgressBar ratio={spentRatio(s)} tone="expense" />
             <Text variant="caption" className="mt-1.5 text-ink-3">
               {Math.round(spentRatio(s) * 100)}% pemasukan siklus ini sudah terpakai
             </Text>
@@ -316,6 +323,53 @@ export function DashboardScreen() {
         </Card>
       </ScrollView>
     </Screen>
+  );
+}
+
+/** "+Rp 8.500.000" chip under the balance for 3 s after it changed. */
+function BalanceDelta({
+  total,
+  active,
+  hidden,
+}: {
+  total: number;
+  active: boolean;
+  hidden: boolean;
+}) {
+  const seen = useRef(total);
+  const [delta, setDelta] = useState(0);
+  useEffect(() => {
+    if (!active) {
+      setDelta(0);
+      return;
+    }
+    if (seen.current === total) return;
+    setDelta(total - seen.current);
+    seen.current = total;
+    const t = setTimeout(() => setDelta(0), 3000);
+    return () => clearTimeout(t);
+  }, [total, active]);
+  if (!delta || hidden) return null;
+  return (
+    <Appear key={total} from={10} style={{ alignSelf: 'flex-start' }}>
+      <View
+        className={`h-7 flex-row items-center gap-1 rounded-full px-2.5 ${delta > 0 ? 'bg-income-bg' : 'bg-expense-bg'}`}
+      >
+        <Icon
+          name={delta > 0 ? 'down' : 'up'}
+          size={14}
+          color={delta > 0 ? 'income' : 'expense'}
+          strokeWidth={2.4}
+        />
+        <AmountText
+          value={delta}
+          sign="always"
+          variant="caption"
+          tone={delta > 0 ? 'income' : 'expense'}
+          className="font-bold"
+        />
+      </View>
+    </Appear>
   );
 }
 

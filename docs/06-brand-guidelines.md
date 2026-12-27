@@ -132,7 +132,7 @@ Gerak hanya untuk menjelaskan perubahan pada uang, bukan dekorasi. Detail + demo
 
 | Token | Nilai | Dipakai untuk |
 |---|---|---|
-| `fast` | 100ms | Tekan tombol/key (skala 0,96–0,97) |
+| `fast` | 100ms | Tekan tombol/key (skala 0,96 + redup 0,8) |
 | `base` | 180ms | Warna, fade, blur nominal, segmented |
 | `slow` | 280ms | Bottom sheet, kartu inbox menutup, toast |
 | `emphasis` | 600ms | Count-up saldo hero |
@@ -143,9 +143,15 @@ Gerak hanya untuk menjelaskan perubahan pada uang, bukan dekorasi. Detail + demo
 
 - Respons sentuh < 100 ms. Maksimal satu animasi menonjol per momen.
 - Nominal selalu `tabular-nums` agar lebar tidak bergoyang saat berubah.
-- Haptic (`expo-haptics`, belum terpasang): `selectionAsync` untuk switch/chip/mata, `impactAsync(Light)` untuk keypad/FAB,
+- Haptic (`src/features/shared/haptics.ts`): `selectionAsync` untuk switch/chip/mata, `impactAsync(Light)` untuk keypad/FAB,
   `notificationAsync(Success)` untuk simpan/setujui/backup selesai, `Warning` untuk input ditolak.
 - Reduced motion (setelan Android "Hapus animasi"): semua gerak jadi fade/ganti instan, informasi tetap sama.
+
+- Implementasi: semua gerak lewat `src/components/motion.tsx` (`move`, `Appear`, `useShake`, `useGrow`, `settle`);
+  jangan memanggil `Animated.timing` langsung supaya durasi, easing, dan reduced motion konsisten.
+- Penyimpangan sengaja dari kanvas: nominal tersembunyi diganti `Rp ••••••` + fade, bukan blur (blur RN hanya jalan
+  di Android 12+, di bawah itu nominal tetap terbaca); progres backup per langkah, bukan per byte (upload Drive tidak
+  melaporkan byte); tekan tombol memakai redup, bukan ripple; pull-to-refresh memakai indikator bawaan Android.
 
 ## 7. Suara & Nada
 

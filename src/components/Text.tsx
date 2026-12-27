@@ -6,7 +6,7 @@ import type { TypeVariant } from '@/theme/tokens';
  * Typed text: variant → size/line-height + weight from the type scale. Color via className
  * (`text-ink-2`, ...). Font scaling stays on (docs/04-rules.md).
  */
-const VARIANT: Record<TypeVariant, string> = {
+export const TEXT_VARIANT: Record<TypeVariant, string> = {
   display: 'font-bold text-display',
   title: 'font-bold text-title',
   metric: 'font-bold text-metric',
@@ -25,7 +25,7 @@ export interface AppTextProps extends TextProps {
 export function Text({ variant = 'body', className = '', ...rest }: AppTextProps) {
   return (
     <RNText
-      className={`text-ink ${VARIANT[variant]} ${className}`}
+      className={`text-ink ${TEXT_VARIANT[variant]} ${className}`}
       maxFontSizeMultiplier={1.6}
       {...rest}
     />

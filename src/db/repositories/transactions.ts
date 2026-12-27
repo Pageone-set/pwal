@@ -170,26 +170,30 @@ export async function updateTransaction(
   notifyDataChanged('transactions', 'accounts');
 }
 
+/** Delete + balance reversal inside the caller's transaction. */
+export async function deleteTransactionTxn(txn: Txn, id: string): Promise<TransactionRow> {
+  const old = await txn.getFirstAsync<TransactionRow>('SELECT * FROM transactions WHERE id = ?', [
+    id,
+  ]);
+  if (!old) throw new TxError('Transaksi tidak ditemukan.');
+  // FK actions are off on this connection; clear the reference by hand.
+  await txn.runAsync(
+    'UPDATE pending_transactions SET matched_transaction_id = NULL WHERE matched_transaction_id = ?',
+    [id],
+  );
+  await txn.runAsync('UPDATE debt_payments SET transaction_id = NULL WHERE transaction_id = ?', [
+    id,
+  ]);
+  await txn.runAsync('DELETE FROM transactions WHERE id = ?', [id]);
+  await applyDeltas(txn, reverseEffects(old), Date.now());
+  return old;
+}
+
 /** Deletes and reverses its balance effect. Returns the deleted row (for "Urungkan"). */
 export async function deleteTransaction(db: SQLiteDatabase, id: string): Promise<TransactionRow> {
   let deleted: TransactionRow | null = null;
   await db.withExclusiveTransactionAsync(async (txn) => {
-    const old = await txn.getFirstAsync<TransactionRow>('SELECT * FROM transactions WHERE id = ?', [
-      id,
-    ]);
-    if (!old) throw new TxError('Transaksi tidak ditemukan.');
-    const now = Date.now();
-    // FK actions are off on this connection; clear the reference by hand.
-    await txn.runAsync(
-      'UPDATE pending_transactions SET matched_transaction_id = NULL WHERE matched_transaction_id = ?',
-      [id],
-    );
-    await txn.runAsync('UPDATE debt_payments SET transaction_id = NULL WHERE transaction_id = ?', [
-      id,
-    ]);
-    await txn.runAsync('DELETE FROM transactions WHERE id = ?', [id]);
-    await applyDeltas(txn, reverseEffects(old), now);
-    deleted = old;
+    deleted = await deleteTransactionTxn(txn, id);
   });
   notifyDataChanged('transactions', 'accounts', 'inbox', 'plans');
   if (!deleted) throw new TxError('Transaksi tidak ditemukan.');

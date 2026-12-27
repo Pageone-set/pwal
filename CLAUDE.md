@@ -303,6 +303,11 @@ Node LTS → Java 17 Temurin → `npm ci` → `tsc --noEmit` → `expo prebuild 
   - Kekayaan bersih di masa lalu (`computeNetWorth(db, at)`): saldo sekarang dikurangi efek transaksi setelah
     `at` (`balancesAt`), harga investasi terakhir ≤ at, pembayaran utang ≤ at.
   - Isi notifikasi tanpa nominal (tampil di lock screen). Ekspor CSV menetralkan formula injection.
+- **Motion:** semua animasi lewat `src/components/motion.tsx` (RN `Animated`, native driver kecuali width/height;
+  satu value = satu driver). Animasi ditaruh di `Animated.View` yang hanya punya `style`, kelas NativeWind di View
+  dalamnya. FAB + menu ada di `features/shared/FabMenu.tsx` (overlay di atas tab bar; Android mengabaikan sentuhan di
+  luar batas parent). Inbox: `SwipeCard` menganimasikan keluar dulu (`leaving`), baru data diubah. Saldo Dashboard
+  menghitung saat layar fokus lagi (`active={useIsFocused()}`).
 - Navigasi mengikuti kanvas (Dashboard · Inbox · [FAB] · Akun · Sync), bukan daftar tab lama di
   `docs/02-implementation-plan.md` (Ringkasan · Akun · [+] · Analisis · Pengaturan).
 

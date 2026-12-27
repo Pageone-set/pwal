@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { Animated } from 'react-native';
 
 import { formatRupiah, spokenRupiah, type FormatOptions } from '@/lib/money';
-import type { TypeVariant } from '@/theme/tokens';
+import { motion, type TypeVariant } from '@/theme/tokens';
 
-import { Text } from './Text';
+import { isReducedMotion, move, useAnimatedValue } from './motion';
+import { TEXT_VARIANT } from './Text';
 
 export type AmountTone =
   'income' | 'expense' | 'transfer' | 'pending' | 'neutral' | 'on-hero' | 'muted';
@@ -27,6 +28,10 @@ interface AmountTextProps extends FormatOptions {
   hidden?: boolean;
   /** Count up from the previous value (hero balance). Skipped with reduced motion. */
   animate?: boolean;
+  /** With `animate`: false holds the old number until the screen is visible again. */
+  active?: boolean;
+  /** Fades the amount in again when this changes (e.g. the transaction type). */
+  fadeKey?: string;
   className?: string;
 }
 
@@ -39,59 +44,70 @@ export function AmountText({
   tone = 'neutral',
   hidden = false,
   animate = false,
+  active = true,
+  fadeKey = '',
   className = '',
   ...fmt
 }: AmountTextProps) {
-  const shown = useCountUp(value, animate && !hidden);
+  const shown = useCountUp(value, animate && !hidden, active);
+  const opacity = useFadeOn(`${hidden}|${fadeKey}`);
   return (
-    <Text
-      variant={variant}
-      className={`${TONE[tone]} ${className}`}
-      style={{ fontVariant: ['tabular-nums'] }}
+    <Animated.Text
+      className={`${TEXT_VARIANT[variant]} ${TONE[tone]} ${className}`}
+      style={{ fontVariant: ['tabular-nums'], opacity }}
+      maxFontSizeMultiplier={1.6}
       numberOfLines={1}
       adjustsFontSizeToFit
       accessibilityLabel={hidden ? 'Nominal disembunyikan' : spokenRupiah(value)}
     >
       {hidden ? MASK : formatRupiah(shown, fmt)}
-    </Text>
+    </Animated.Text>
   );
 }
 
-/** 600 ms ease-out count from the last value (motion token `emphasis`). */
-function useCountUp(target: number, enabled: boolean): number {
+/**
+ * Swaps content at once (hiding must never leave the digits readable for a moment), then
+ * fades the new content in over 160 ms.
+ */
+function useFadeOn(key: string): Animated.Value {
+  const opacity = useAnimatedValue(1);
+  const prev = useRef(key);
+  useEffect(() => {
+    if (prev.current === key) return;
+    prev.current = key;
+    if (isReducedMotion()) return;
+    opacity.setValue(0.1);
+    move(opacity, 1, { duration: 160 }).start();
+  }, [key, opacity]);
+  return opacity;
+}
+
+/** 600 ms ease-out count from the last shown value (motion token `emphasis`). */
+function useCountUp(target: number, enabled: boolean, active: boolean): number {
   const [shown, setShown] = useState(target);
-  const from = useRef(target);
+  const current = useRef(target);
 
   useEffect(() => {
-    if (!enabled || from.current === target) {
-      from.current = target;
-      setShown(target);
+    if (!active) return;
+    const set = (v: number) => {
+      current.current = v;
+      setShown(v);
+    };
+    const start = current.current;
+    if (!enabled || start === target || isReducedMotion()) {
+      set(target);
       return;
     }
     let raf = 0;
-    let cancelled = false;
-    const start = from.current;
-    AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
-      if (cancelled) return;
-      if (reduced) {
-        setShown(target);
-        return;
-      }
-      const t0 = Date.now();
-      const tick = () => {
-        const p = Math.min(1, (Date.now() - t0) / 600);
-        const eased = 1 - (1 - p) ** 3;
-        setShown(Math.round(start + (target - start) * eased));
-        if (p < 1) raf = requestAnimationFrame(tick);
-      };
-      raf = requestAnimationFrame(tick);
-    });
-    from.current = target;
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(raf);
+    const t0 = Date.now();
+    const tick = () => {
+      const p = Math.min(1, (Date.now() - t0) / motion.emphasis);
+      set(p < 1 ? Math.round(start + (target - start) * (1 - (1 - p) ** 3)) : target);
+      if (p < 1) raf = requestAnimationFrame(tick);
     };
-  }, [target, enabled]);
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, enabled, active]);
 
-  return shown;
+  return enabled ? shown : target;
 }

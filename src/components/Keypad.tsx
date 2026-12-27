@@ -1,5 +1,4 @@
-import { useRef } from 'react';
-import { Animated, View } from 'react-native';
+import { View } from 'react-native';
 
 import { haptic } from '@/features/shared/haptics';
 import { MAX_AMOUNT } from '@/lib/money';
@@ -48,6 +47,7 @@ export function Keypad({
             onLongPress={k === 'del' ? () => onChange(0) : undefined}
             accessibilityRole="button"
             accessibilityLabel={k === 'del' ? 'Hapus angka, tahan untuk hapus semua' : k}
+            pressDim={0.55}
             className="h-14 items-center justify-center rounded-2xl bg-surface"
           >
             {k === 'del' ? (
@@ -66,18 +66,4 @@ export function Keypad({
       ))}
     </View>
   );
-}
-
-/** Horizontal shake (rejected input). Returns [animated style value, trigger]. */
-export function useShake(): [Animated.Value, () => void] {
-  const x = useRef(new Animated.Value(0)).current;
-  const shake = () => {
-    x.setValue(0);
-    Animated.sequence(
-      [8, -8, 6, -6, 0].map((v) =>
-        Animated.timing(x, { toValue: v, duration: 50, useNativeDriver: true }),
-      ),
-    ).start();
-  };
-  return [x, shake];
 }

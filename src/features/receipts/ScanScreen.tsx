@@ -1,19 +1,27 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Animated, View } from 'react-native';
 
-import { Button, Icon, IconButton, Screen, Text, useToast } from '@/components';
+import {
+  Button,
+  Icon,
+  IconButton,
+  isReducedMotion,
+  move,
+  Screen,
+  Text,
+  useAnimatedValue,
+  useToast,
+} from '@/components';
 import { haptic } from '@/features/shared/haptics';
 import { jakartaMidnight } from '@/lib/paydayCycle';
 import { processReceipt } from '@/services/receipts/pipeline';
-import { useTheme } from '@/theme/ThemeProvider';
 
 /** Scan struk: take or pick a photo, compress + OCR on the phone, then prefill the form. */
 export function ScanScreen() {
   const router = useRouter();
   const toast = useToast();
-  const { colors } = useTheme();
   const [busy, setBusy] = useState(false);
 
   const handle = async (from: 'camera' | 'gallery') => {
@@ -83,13 +91,7 @@ export function ScanScreen() {
       </View>
 
       <View className="flex-1 items-center justify-center px-8">
-        <View className="mb-6 h-40 w-32 items-center justify-center rounded-2xl border-2 border-dashed border-line bg-surface">
-          {busy ? (
-            <ActivityIndicator color={colors.accent} />
-          ) : (
-            <Icon name="receipt" size={40} color="ink-3" />
-          )}
-        </View>
+        <ScanFrame busy={busy} />
         <Text variant="title" className="text-center">
           {busy ? 'Membaca struk…' : 'Foto struk belanja'}
         </Text>
@@ -117,5 +119,55 @@ export function ScanScreen() {
         />
       </View>
     </Screen>
+  );
+}
+
+/** Receipt frame; while reading it pulses and a coral line sweeps over it. */
+function ScanFrame({ busy }: { busy: boolean }) {
+  const pulse = useAnimatedValue(0);
+  const sweep = useAnimatedValue(0);
+  useEffect(() => {
+    if (!busy || isReducedMotion()) {
+      pulse.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.parallel([
+        Animated.sequence([move(pulse, 1, { duration: 600 }), move(pulse, 0, { duration: 600 })]),
+        Animated.sequence([move(sweep, 1, { duration: 600 }), move(sweep, 0, { duration: 600 })]),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [busy, pulse, sweep]);
+  return (
+    <Animated.View
+      style={{
+        marginBottom: 24,
+        transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] }) }],
+      }}
+    >
+      <View
+        className={`h-40 w-32 items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed bg-surface ${busy ? 'border-accent' : 'border-line'}`}
+        accessibilityState={{ busy }}
+      >
+        <Icon name="receipt" size={40} color="ink-3" />
+        {busy ? (
+          <Animated.View
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 8,
+              right: 8,
+              transform: [
+                { translateY: sweep.interpolate({ inputRange: [0, 1], outputRange: [8, 144] }) },
+              ],
+            }}
+          >
+            <View className="h-0.5 rounded-full bg-accent" />
+          </Animated.View>
+        ) : null}
+      </View>
+    </Animated.View>
   );
 }
