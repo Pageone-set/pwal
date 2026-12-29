@@ -246,6 +246,26 @@ export function DashboardScreen() {
           </Pressable>
         ) : null}
 
+        {/* Assistant */}
+        <Pressable
+          onPress={() => router.push('/tanya')}
+          accessibilityRole="button"
+          className="mt-4"
+        >
+          <Card className="flex-row items-center gap-3 p-4">
+            <IconTile icon="spark" size={40} />
+            <View className="flex-1">
+              <Text variant="body" className="font-semibold">
+                Tanya pwal
+              </Text>
+              <Text variant="caption" className="text-ink-3">
+                Analisa pengeluaran atau catat lewat obrolan
+              </Text>
+            </View>
+            <Icon name="chevron" size={18} color="ink-3" />
+          </Card>
+        </Pressable>
+
         {/* Accounts */}
         <SectionHeader
           title="Saldo per akun"

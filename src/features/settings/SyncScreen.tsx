@@ -13,6 +13,7 @@ import {
   useToast,
 } from '@/components';
 import { LATEST_SCHEMA_VERSION } from '@/db';
+import { AiSettings } from '@/features/assistant/AiSettings';
 import { BackupSettings } from '@/features/backup/BackupSettings';
 import { CaptureSettings } from '@/features/capture/CaptureSettings';
 import { SETTING_KEYS } from '@/db/schema';
@@ -72,6 +73,8 @@ export function SyncScreen() {
         <BackupSettings />
 
         <CaptureSettings />
+
+        <AiSettings />
 
         <Group title="Rencana & laporan">
           <SettingRow

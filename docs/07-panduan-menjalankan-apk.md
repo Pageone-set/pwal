@@ -145,6 +145,16 @@ Kirim yang berbeda ke Claude, beserta 2–3 contoh teks notifikasi asli yang nom
 
 Kalau keystore ganti (misalnya dari debug ke release), tambahkan OAuth client Android kedua dengan SHA-1 yang baru.
 
+## 6b. Asisten AI (opsional)
+
+1. Buat API key di penyedia pilihanmu: Claude (`platform.claude.com`), OpenAI (`platform.openai.com`), atau Gemini
+   (`aistudio.google.com`). Penyedia lain bisa dipakai kalau kompatibel dengan OpenAI. Pasang batas belanja di sana.
+2. Di pwal: **Sync → Asisten AI**, pilih penyedia, tempel key, ketuk **Cek key & ambil daftar model**, pilih model, lalu
+   **Simpan & aktifkan**.
+3. Buka **Tanya pwal** dari Dashboard. Coba "Pengeluaran terbesarku apa?" lalu "Catat kopi 25 ribu dari DANA".
+
+Key disimpan hanya di HP. Setelah pindah HP atau instal ulang, tempel lagi.
+
 ## 7. Daftar uji di HP
 
 - [ ] App terbuka, font Plus Jakarta Sans tampil, kunci sidik jari jalan setelah 1 menit di latar belakang.

@@ -153,3 +153,5 @@ push main ─▶ GitHub Actions: npm ci ─▶ tsc ─▶ (test) ─▶ expo pre
 | ADR-5 | Expo CNG + config plugin, `android/` tidak di-commit | Upgrade SDK mudah | Kustom native harus lewat plugin |
 | ADR-6 | NativeWind 4 + CSS variables untuk tema | Satu set kelas untuk light/dark | Tergantung NativeWind 4 (v5 masih RC) |
 | ADR-7 | Backup terenkripsi di sisi klien | Drive tidak bisa membaca isi | Passphrase hilang = backup tak bisa dibuka |
+| ADR-8 | Asisten AI memakai key milik pengguna, langsung dari HP ke penyedia | Tanpa server sendiri, bebas pilih AI | Data yang relevan keluar dari HP saat bertanya; tiga format API dirawat di `services/ai/wire.ts` |
+| ADR-9 | AI hanya membaca + membuat draf | Jawaban AI atau teks merchant berbahaya tidak bisa mengubah saldo | Setiap perubahan butuh satu ketukan |

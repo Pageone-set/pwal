@@ -85,6 +85,7 @@ function ThemedStack() {
         <Stack.Screen name="investasi" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="kekayaan" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="laporan" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="tanya" options={{ animation: 'slide_from_right' }} />
       </Stack>
     </>
   );

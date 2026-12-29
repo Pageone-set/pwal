@@ -107,6 +107,14 @@ sideload APK.
 | H2 | Kekayaan bersih | Aset (akun + investasi + piutang) − kewajiban; grafik per siklus |
 | H3 | Ekspor | CSV transaksi; ringkasan PDF per siklus; rekap harta untuk SPT tahunan |
 
+### Epic I — Asisten AI (Phase 7)
+| ID | Story | Acceptance criteria |
+|---|---|---|
+| I1 | Aku memakai AI pilihanku dengan API key sendiri | Claude, OpenAI, Gemini, atau alamat HTTPS yang kompatibel OpenAI; daftar model diambil dari penyedia; key di Keystore, tidak ikut backup |
+| I2 | Aku bertanya soal keuanganku | Angka berasal dari alat baca lokal; catatan, struk, isi notifikasi/email, dan nama di piutang tidak dikirim |
+| I3 | Aku mencatat lewat obrolan | AI hanya membuat draf transaksi/anggaran; data berubah setelah aku menekan Simpan |
+| I4 | App tetap utuh tanpa AI | Fitur mati sampai diatur; tanpa internet hanya layar obrolan yang gagal, dengan pesan jelas |
+
 ## 6. Kebutuhan Non-Fungsional
 
 | Kategori | Target |

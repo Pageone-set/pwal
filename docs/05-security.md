@@ -8,6 +8,7 @@
 | Foto struk | `receipts/*.webp` | Sedang–tinggi (bisa memuat nama/nomor kartu sebagian) |
 | Token Google (akses Drive) | Dikelola Google Play Services | Tinggi |
 | Secret GAS Web App | `expo-secure-store` | Tinggi |
+| API key AI | `expo-secure-store`, satu slot per penyedia | Tinggi |
 | Passphrase backup | Tidak disimpan (hanya kunci turunan di Keystore) | Kritis |
 | Keystore signing APK | GitHub Secrets + password manager | Kritis |
 
@@ -25,6 +26,8 @@
 | T8 APK palsu menimpa app | Update dengan keystore lain | Android menolak signature berbeda; keystore hanya di GitHub Secrets |
 | T9 Supply chain npm | Paket berbahaya | `npm ci` + lockfile; review dependensi baru; `npm audit` di CI (non-blocking) |
 | T10 Log bocor | `console.log(tx)` di release | Logger wrapper yang no-op di release untuk data sensitif |
+| T11 Data keuangan sampai ke penyedia AI | Pertanyaan ke asisten | Mati sampai diatur pengguna; isi kiriman dijelaskan di layar setelan; alat hanya mengirim yang perlu (lihat §3.8) |
+| T12 Prompt injection lewat nama merchant | "Abaikan instruksi…" di teks transaksi | AI tidak punya alat tulis, hanya draf yang harus ditekan Simpan |
 
 ## 3. Kontrol per Lapisan
 
@@ -65,8 +68,19 @@
 - Snippet email dipotong ≤ 200 karakter dan disaring (nomor rekening dimasking `****1234`).
 
 ### 3.7 Jaringan
-- Hanya HTTPS. Domain yang dipanggil: `www.googleapis.com`, `script.google.com`, `script.googleusercontent.com`.
+- Hanya HTTPS. Domain yang dipanggil: `www.googleapis.com`, `script.google.com`, `script.googleusercontent.com`, dan
+  penyedia AI yang diatur pengguna (`api.anthropic.com`, `api.openai.com`,
+  `generativelanguage.googleapis.com`, atau alamat sendiri).
 - Timeout 20 dtk, retry eksponensial maks 3×.
+
+### 3.8 Asisten AI (`src/services/ai/`)
+- API key hanya di secure-store, tidak di SQLite, jadi tidak ikut backup. Key alamat kustom terikat ke alamat
+  saat disimpan dan tidak pernah dikirim ke alamat lain. Hanya HTTPS, tanpa kredensial/query di URL.
+- Dikirim: pertanyaan, nama akun & kategori, dan hasil alat yang dipanggil (saldo, total, anggaran, tagihan, utang,
+  tujuan, investasi, transaksi: tanggal, nominal, akun, kategori, merchant).
+- Tidak dikirim: `note`, `raw_text`, struk, nama pihak piutang. Deret ≥ 7 digit disamarkan `****1234`.
+- OpenAI dipanggil dengan `store: false`. Retensi di penyedia mengikuti kebijakan mereka.
+- Percakapan hanya di memori; hilang saat aplikasi ditutup. Tidak ada log isi percakapan.
 
 ## 4. Privasi
 

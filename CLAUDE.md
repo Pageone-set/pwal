@@ -303,6 +303,15 @@ Node LTS → Java 17 Temurin → `npm ci` → `tsc --noEmit` → `expo prebuild 
   - Kekayaan bersih di masa lalu (`computeNetWorth(db, at)`): saldo sekarang dikurangi efek transaksi setelah
     `at` (`balancesAt`), harga investasi terakhir ≤ at, pembayaran utang ≤ at.
   - Isi notifikasi tanpa nominal (tampil di lock screen). Ekspor CSV menetralkan formula injection.
+- **Asisten AI (Phase 7):** `src/services/ai/` + `src/features/assistant/` (route `/tanya`, setelan di Sync).
+  - Key milik pengguna (secure-store, tidak ikut backup). Preset `providers.ts`: Claude, OpenAI, Gemini, Lainnya
+    (kompatibel OpenAI, HTTPS). ID model diambil dari `GET /models`, jangan di-hardcode (kecuali bawaan Claude).
+  - Tiga format di `wire.ts`: Messages (Claude), **Responses** (OpenAI; model barunya menolak tools di Chat Completions),
+    Chat Completions (Gemini/lainnya). Balasan diputar ulang apa adanya (thinking, reasoning terenkripsi, thought
+    signature), jadi riwayat append-only dan system prompt tetap selama satu percakapan.
+  - Alat di `tools.ts` hanya membaca; `draf_*` tidak menulis. Simpan hanya dari ketukan pengguna (`saveDraft`). Jangan
+    menambah alat yang menulis langsung. Jangan kirim `note`, `raw_text`, struk, atau nama pihak piutang.
+  - Percakapan hanya di memori (`session.ts`). Belum streaming: jawaban muncul utuh, langkahnya ditampilkan.
 - **Motion:** semua animasi lewat `src/components/motion.tsx` (RN `Animated`, native driver kecuali width/height;
   satu value = satu driver). Animasi ditaruh di `Animated.View` yang hanya punya `style`, kelas NativeWind di View
   dalamnya. FAB + menu ada di `features/shared/FabMenu.tsx` (overlay di atas tab bar; Android mengabaikan sentuhan di
@@ -329,5 +338,7 @@ Node LTS → Java 17 Temurin → `npm ci` → `tsc --noEmit` → `expo prebuild 
 - [x] **Phase 6** — investasi (harga manual), kekayaan bersih + grafik per siklus, laporan siklus,
   ekspor CSV/PDF, rekap harta SPT per 31 Des. Migrasi v3. SQLCipher & backup latar belakang belum.
   Phase 5–6 belum diuji di HP.
+- [x] **Phase 7** — asisten AI dengan API key sendiri (tanya jawab + draf transaksi/anggaran). Belum diuji dengan key
+  asli maupun di HP.
 
 Setiap fase selesai hanya jika `npx tsc --noEmit` lolos (dan bundling `expo export` berhasil).

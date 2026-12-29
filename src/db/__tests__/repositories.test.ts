@@ -51,6 +51,7 @@ import {
 } from '../repositories';
 import { ingest, notificationExternalId } from '@/services/capture/ingest';
 import { ACCOUNT_IDS } from '../seed';
+import { adapter, fresh } from './sqlite';
 
 jest.mock('expo-crypto', () => {
   const nodeCrypto = require('node:crypto');
@@ -61,52 +62,6 @@ jest.mock('expo-crypto', () => {
       nodeCrypto.createHash('sha256').update(data).digest('hex'),
   };
 });
-
-type Params = (string | number | null)[];
-
-function adapter(raw: DatabaseSync): SQLiteDatabase {
-  const db = {
-    execAsync: async (sql: string) => {
-      raw.exec(sql);
-    },
-    runAsync: async (sql: string, params: Params = []) => {
-      const r = raw.prepare(sql).run(...params);
-      return { changes: Number(r.changes), lastInsertRowId: Number(r.lastInsertRowid) };
-    },
-    getFirstAsync: async (sql: string, params: Params = []) =>
-      raw.prepare(sql).get(...params) ?? null,
-    getAllAsync: async (sql: string, params: Params = []) => raw.prepare(sql).all(...params),
-    withTransactionAsync: async (task: () => Promise<void>) => {
-      raw.exec('BEGIN');
-      try {
-        await task();
-        raw.exec('COMMIT');
-      } catch (e) {
-        raw.exec('ROLLBACK');
-        throw e;
-      }
-    },
-    withExclusiveTransactionAsync: async (task: (txn: unknown) => Promise<void>) => {
-      raw.exec('BEGIN EXCLUSIVE');
-      try {
-        await task(db);
-        raw.exec('COMMIT');
-      } catch (e) {
-        raw.exec('ROLLBACK');
-        throw e;
-      }
-    },
-  };
-  return db as unknown as SQLiteDatabase;
-}
-
-async function fresh() {
-  const raw = new DatabaseSync(':memory:');
-  raw.exec('PRAGMA foreign_keys = ON');
-  const db = adapter(raw);
-  await runMigrations(db);
-  return { raw, db };
-}
 
 const bal = async (db: SQLiteDatabase) =>
   Object.fromEntries((await listAccounts(db, true)).map((a) => [a.id, a.balance]));
