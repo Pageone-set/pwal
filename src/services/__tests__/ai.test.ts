@@ -21,7 +21,7 @@ import { hideAmountsInText, parseChatText } from '@/lib/chatText';
 import { ask, startConversation } from '../ai/agent';
 import { AiCancelled, describeStatus, listModels } from '../ai/client';
 import { getAiConfig, getAiKey, saveAiConfig, type AiConfig } from '../ai/config';
-import { normalizeBaseUrl, parseModelIds } from '../ai/providers';
+import { matchModels, normalizeBaseUrl, parseModelIds, resolveModelId } from '../ai/providers';
 import { maskNumbers, runTool, saveDraft, type ToolContext } from '../ai/tools';
 
 jest.mock('expo-crypto', () => {
@@ -354,7 +354,27 @@ describe('config', () => {
     expect(parseModelIds({ error: 1 })).toEqual([]);
   });
 
+  it('turns display names into model ids', () => {
+    const ids = ['gemini-4-carbon', 'gemini-4-neon', 'gemini-helium', 'gemini-3.8-flash'];
+    for (const typed of [
+      'gemini-4-neon',
+      'Gemini Neon',
+      'neon',
+      'Gemini 4 Neon',
+      'models/gemini-4-neon',
+    ])
+      expect(resolveModelId(ids, typed)).toBe('gemini-4-neon');
+    expect(resolveModelId(ids, 'Gemini 3.8 Flash')).toBe('gemini-3.8-flash');
+    for (const unclear of ['gemini', 'gemini 4', 'argon', '', '?'])
+      expect(resolveModelId(ids, unclear)).toBeNull();
+    expect(resolveModelId(['gpt-6', 'gpt-6-mini'], 'GPT 6')).toBe('gpt-6');
+    expect(matchModels(ids, '')).toEqual(ids);
+  });
+
   it('explains common failures', () => {
+    expect(
+      describeStatus(400, '* GenerateContentRequest.model: unexpected model name format'),
+    ).toContain('Nama model tidak dikenali');
     expect(describeStatus(401, '')).toContain('API key ditolak');
     expect(describeStatus(400, 'API key not valid. Please pass a valid API key.')).toContain(
       'API key',

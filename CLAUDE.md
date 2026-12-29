@@ -338,7 +338,7 @@ Node LTS → Java 17 Temurin → `npm ci` → `tsc --noEmit` → `expo prebuild 
 - [x] **Phase 6** — investasi (harga manual), kekayaan bersih + grafik per siklus, laporan siklus,
   ekspor CSV/PDF, rekap harta SPT per 31 Des. Migrasi v3. SQLCipher & backup latar belakang belum.
   Phase 5–6 belum diuji di HP.
-- [x] **Phase 7** — asisten AI dengan API key sendiri (tanya jawab + draf transaksi/anggaran). Belum diuji dengan key
-  asli maupun di HP.
+- [x] **Phase 7** — asisten AI dengan API key sendiri (tanya jawab + draf transaksi/anggaran). Teruji di HP dengan
+  Gemini (`gemini-4-neon`); Claude, OpenAI, dan penyedia lain belum diuji dengan key asli.
 
 Setiap fase selesai hanya jika `npx tsc --noEmit` lolos (dan bundling `expo export` berhasil).

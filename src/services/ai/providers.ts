@@ -81,3 +81,27 @@ export function parseModelIds(json: unknown): string[] {
     .filter((id) => !NOT_CHAT.test(id));
   return [...new Set(ids)];
 }
+
+const words = (s: string) => s.toLowerCase().match(/[a-z]+|\d+/g) ?? [];
+
+/** Ids containing every word of `query` in any order: "Gemini Neon" finds "gemini-4-neon". */
+export function matchModels(ids: readonly string[], query: string): string[] {
+  const q = words(query);
+  return ids.filter((id) => {
+    const have = id.toLowerCase();
+    return q.every((w) => have.includes(w));
+  });
+}
+
+/**
+ * What the user typed → the id the API expects. People paste display names ("Gemini Neon"),
+ * which every provider rejects. null = no single match; let them pick from the list.
+ */
+export function resolveModelId(ids: readonly string[], typed: string): string | null {
+  const name = typed.trim().replace(/^models\//, '');
+  if (ids.includes(name)) return name;
+  const same = ids.filter((id) => words(id).join('-') === words(name).join('-'));
+  if (same.length === 1) return same[0] ?? null;
+  const hits = words(name).length ? matchModels(ids, name) : [];
+  return hits.length === 1 ? (hits[0] ?? null) : null;
+}

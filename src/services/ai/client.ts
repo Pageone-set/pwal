@@ -55,6 +55,8 @@ export function describeStatus(status: number, detail: string): string {
     /credit balance|insufficient_quota|exceeded your current quota/i.test(detail)
   )
     return 'Saldo atau kuota API di penyedia AI habis.';
+  if (status === 400 && /model/i.test(detail) && /name|exist|not found|invalid/i.test(detail))
+    return 'Nama model tidak dikenali. Pilih model dari daftar di Setelan AI.';
   if (status === 403) return 'API key ini tidak punya akses ke model tersebut.';
   if (status === 404) return 'Model atau alamat tidak ditemukan. Pilih model lain di Setelan AI.';
   if (status === 413) return 'Percakapan terlalu panjang. Mulai percakapan baru.';

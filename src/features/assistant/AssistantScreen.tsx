@@ -76,15 +76,18 @@ export function AssistantScreen() {
     <Screen edges={['top']}>
       <KeyboardAvoidingView behavior="padding" className="flex-1">
         <View className="flex-row items-center justify-between px-gutter pb-2 pt-2">
-          <IconButton icon="back" label="Kembali" onPress={() => router.back()} />
+          <View className="w-[104px]">
+            <IconButton icon="back" label="Kembali" onPress={() => router.back()} />
+          </View>
           <Text variant="heading" className="font-bold text-[17px]" accessibilityRole="header">
             Tanya pwal
           </Text>
-          {items.length ? (
-            <IconButton icon="edit" label="Percakapan baru" onPress={resetChat} />
-          ) : (
+          <View className="w-[104px] flex-row justify-end gap-2">
+            {items.length ? (
+              <IconButton icon="edit" label="Percakapan baru" onPress={resetChat} />
+            ) : null}
             <IconButton icon="sliders" label="Setelan AI" onPress={() => setSetup(true)} />
-          )}
+          </View>
         </View>
 
         {cfg === null ? (

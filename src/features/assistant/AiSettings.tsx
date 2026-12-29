@@ -27,7 +27,9 @@ import {
 import {
   AI_PROVIDERS,
   aiProvider,
+  matchModels,
   normalizeBaseUrl,
+  resolveModelId,
   type AiProviderId,
 } from '@/services/ai/providers';
 
@@ -162,21 +164,42 @@ export function AiSetupSheet({
       });
     });
 
+  /** The exact id the provider knows, so a wrong name fails here and not in the chat. */
+  const checkedModel = async (cred: Omit<AiConfig, 'model'>): Promise<string> => {
+    const typed = model.trim();
+    let ids = models;
+    if (!ids.length) {
+      try {
+        ids = await listModels(cred);
+      } catch (e) {
+        // Some compatible services have no model list.
+        if (provider !== 'custom') throw e;
+      }
+      setModels(ids);
+    }
+    const id = resolveModelId(ids, typed);
+    if (id) return id;
+    if (provider === 'custom' && !/\s/.test(typed)) return typed;
+    throw new Error(`Model "${typed}" tidak ada di daftar. Pilih salah satu di bawah kolom Model.`);
+  };
+
   const save = () =>
     run('save', async () => {
-      await saveAiConfig({ ...(await credentials()), model: model.trim() });
+      const cred = await credentials();
+      const id = await checkedModel(cred);
+      setModel(id);
+      await saveAiConfig({ ...cred, model: id });
       haptic.success();
-      toast({ message: 'Asisten AI siap dipakai.', tone: 'success' });
+      toast({ message: `Asisten AI siap dipakai dengan ${id}.`, tone: 'success' });
       onClose();
     });
 
   const keyReady = !!apiKey.trim() || hasSaved;
-  const query = model.trim().toLowerCase();
-  const exact = models.includes(model.trim());
-  const shown = (exact ? models : models.filter((m) => m.toLowerCase().includes(query))).slice(
-    0,
-    MAX_SHOWN,
-  );
+  // Everything when nothing matches, so there is always something to pick.
+  const found = models.includes(model.trim()) ? models : matchModels(models, model);
+  const matches = found.length ? found : models;
+  const shown = matches.slice(0, MAX_SHOWN);
+  const more = matches.length - shown.length;
 
   return (
     <Sheet visible={visible} onClose={onClose} title="Asisten AI">
@@ -273,9 +296,9 @@ export function AiSetupSheet({
               {m === model ? <Icon name="check" size={18} /> : null}
             </Pressable>
           ))}
-          {!shown.length ? (
+          {more > 0 ? (
             <Text variant="caption" className="px-4 py-3 text-ink-3">
-              Tidak ada model dengan nama itu di daftar.
+              {more} model lain. Ketik sebagian namanya untuk mencari.
             </Text>
           ) : null}
         </Card>
